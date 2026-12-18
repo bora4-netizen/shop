@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { MenuSection } from './components/MenuSection';
@@ -10,16 +10,41 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { Toasts } from './components/Toasts';
 import { AdminDashboard } from './components/AdminDashboard';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { useAuthStore } from './auth/authStore';
+import { getPostAuthRedirect, isAdminRole } from './auth/guard';
+import { useStore } from './store';
 
-function getRoute() {
-  const h = window.location.hash.replace(/^#/, '');
+type Route = 'store' | 'admin' | 'login' | 'register';
+
+function getRoute(): Route {
+  const h = window.location.hash.replace(/^#/, '').replace(/\/$/, '') || '/';
   if (h === '/admin' || h === 'admin') return 'admin';
+  if (h === '/login' || h === 'login') return 'login';
+  if (h === '/register' || h === 'register') return 'register';
   if (window.location.pathname.endsWith('/admin')) return 'admin';
+  if (window.location.pathname.endsWith('/login')) return 'login';
+  if (window.location.pathname.endsWith('/register')) return 'register';
   return 'store';
 }
 
+function navigate(hash: string) {
+  window.location.hash = hash;
+}
+
 function App() {
-  const [route, setRoute] = useState<'store' | 'admin'>(getRoute());
+  const [route, setRoute] = useState<Route>(getRoute());
+  const initialized = useAuthStore((s) => s.initialized);
+  const user = useAuthStore((s) => s.user);
+  const role = useAuthStore((s) => s.role);
+  const initialize = useAuthStore((s) => s.initialize);
+  const addToast = useStore((s) => s.addToast);
+  const lastGuardMessage = useRef('');
+
+  useEffect(() => {
+    void initialize();
+  }, [initialize]);
 
   useEffect(() => {
     const onHash = () => setRoute(getRoute());
@@ -27,18 +52,80 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // Guard: protect /admin
+  useEffect(() => {
+    if (!initialized) return;
+    if (route === 'admin') {
+      if (!user) {
+        navigate('#/login');
+        return;
+      }
+      if (!isAdminRole(role)) {
+        const msg = 'admin-blocked';
+        if (lastGuardMessage.current !== msg) {
+          lastGuardMessage.current = msg;
+          addToast('You do not have access to the admin dashboard.', 'error');
+        }
+        navigate('#/');
+        return;
+      }
+    }
+    // Guard: auth pages redirect authenticated users
+    if ((route === 'login' || route === 'register') && user) {
+      navigate(getPostAuthRedirect(role));
+      return;
+    }
+    // reset guard marker when on safe routes
+    if (route !== 'admin') lastGuardMessage.current = '';
+  }, [route, initialized, user, role, addToast]);
+
   const goStore = () => {
-    window.location.hash = '#/';
+    navigate('#/');
     setRoute('store');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const goAdmin = () => {
-    window.location.hash = '#/admin';
-    setRoute('admin');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const handleNavigate = (hash: string) => {
+    navigate(hash);
+    setRoute(getRoute());
   };
 
+  // While auth initializes, avoid flashing protected content.
+  if (!initialized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF6F0] text-[#2B1E16]">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E0D3C3] border-t-[#B46535]" />
+          <p className="mt-4 font-serif text-lg text-[#6F5B4B]">Loading...</p>
+        </div>
+        <Toasts />
+      </div>
+    );
+  }
+
+  // Auth pages
+  if (route === 'login') {
+    if (user) return <Redirecting />;
+    return (
+      <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
+        <LoginPage onNavigate={handleNavigate} />
+        <Toasts />
+      </div>
+    );
+  }
+  if (route === 'register') {
+    if (user) return <Redirecting />;
+    return (
+      <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
+        <RegisterPage onNavigate={handleNavigate} />
+        <Toasts />
+      </div>
+    );
+  }
+
+  // Admin (protected)
   if (route === 'admin') {
+    if (!user || !isAdminRole(role)) return <Redirecting />;
     return (
       <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
         <AdminDashboard onBack={goStore} />
@@ -47,21 +134,34 @@ function App() {
     );
   }
 
+  // Storefront (public)
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
-      <Navbar onAdminClick={goAdmin} />
+      <Navbar onNavigate={handleNavigate} />
       <main>
         <Hero />
         <MenuSection />
         <StorySection />
       </main>
-      <Footer onAdminClick={goAdmin} />
+      <Footer />
 
       {/* Overlays */}
       <CartDrawer />
       <ItemModal />
       <CheckoutModal />
       <OrderTrackingModal />
+      <Toasts />
+    </div>
+  );
+}
+
+function Redirecting() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#FAF6F0] text-[#2B1E16]">
+      <div className="text-center">
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E0D3C3] border-t-[#B46535]" />
+        <p className="mt-4 font-serif text-lg text-[#6F5B4B]">Redirecting...</p>
+      </div>
       <Toasts />
     </div>
   );

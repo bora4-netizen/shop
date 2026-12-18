@@ -47,7 +47,6 @@ interface StoreState {
   toasts: Toast[];
 
   // Admin UI
-  adminAuthed: boolean;
   adminTab: AdminTab;
 
   // cart actions
@@ -89,8 +88,6 @@ interface StoreState {
   removeToast: (id: string) => void;
 
   // admin
-  adminLogin: (pin: string) => boolean;
-  adminLogout: () => void;
   setAdminTab: (tab: AdminTab) => void;
 }
 
@@ -114,7 +111,6 @@ export const useStore = create<StoreState>()(
       favoritesOnly: false,
       toasts: [],
 
-      adminAuthed: false,
       adminTab: 'overview',
 
       addToCart: (item, options, quantity) => {
@@ -317,18 +313,6 @@ export const useStore = create<StoreState>()(
       },
       removeToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
 
-      adminLogin: (pin) => {
-        const ok = pin.trim() === '1234';
-        if (ok) {
-          set({ adminAuthed: true, adminTab: 'overview' });
-          get().addToast('Welcome to the admin dashboard');
-        }
-        return ok;
-      },
-      adminLogout: () => {
-        set({ adminAuthed: false });
-        get().addToast('Logged out of admin', 'info');
-      },
       setAdminTab: (tab) => set({ adminTab: tab }),
     }),
     {

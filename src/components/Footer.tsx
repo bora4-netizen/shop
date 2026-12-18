@@ -9,7 +9,7 @@ const HOURS = [
   { day: 'Sunday', hours: '8:00 AM – 6:00 PM' },
 ];
 
-export function Footer({ onAdminClick }: { onAdminClick: () => void }) {
+export function Footer() {
   const addToast = useStore((s) => s.addToast);
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -236,7 +236,6 @@ export function Footer({ onAdminClick }: { onAdminClick: () => void }) {
           <div className="flex items-center gap-5 text-xs">
             <button onClick={() => document.querySelector('#menu')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-[#D8CABB]">Menu</button>
             <button onClick={() => document.querySelector('#story')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-[#D8CABB]">Our Story</button>
-            <button onClick={onAdminClick} className="hover:text-[#D8CABB]">Admin</button>
             <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="hover:text-[#D8CABB]">Back to top</button>
           </div>
         </div>

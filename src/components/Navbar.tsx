@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShoppingBag, Heart, Menu, X, Coffee } from 'lucide-react';
+import { ShoppingBag, Heart, Menu, X, Coffee, LogOut, User } from 'lucide-react';
 import { useStore } from '../store';
-import { cartCount } from '../utils';
+import { useAuthStore } from '../auth/authStore';
+import { isAdminRole } from '../auth/guard';
 
 const LINKS = [
   { label: 'Menu', href: '#menu' },
   { label: 'Our Story', href: '#story' },
   { label: 'Visit Us', href: '#visit' },
   { label: 'Order Status', href: '#order-status' },
-  { label: 'Admin', href: '#admin' },
 ];
 
-export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
+export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const [scrolled, setScrolled] = useState(false);
   const cart = useStore((s) => s.cart);
   const favorites = useStore((s) => s.favorites);
@@ -22,6 +22,12 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
   const setMobileNavOpen = useStore((s) => s.setMobileNavOpen);
   const openOrderTracker = useStore((s) => s.openOrderTracker);
   const orders = useStore((s) => s.orders);
+  const addToast = useStore((s) => s.addToast);
+
+  const user = useAuthStore((s) => s.user);
+  const role = useAuthStore((s) => s.role);
+  const logout = useAuthStore((s) => s.logout);
+  const isAdmin = isAdminRole(role) && !!user;
 
   const count = cartCount(cart);
   const prevCount = useRef(count);
@@ -46,10 +52,6 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
 
   const goTo = (href: string) => {
     setMobileNavOpen(false);
-    if (href === '#admin') {
-      onAdminClick();
-      return;
-    }
     if (href === '#order-status') {
       if (orders.length > 0) {
         openOrderTracker(orders[0].id);
@@ -65,9 +67,15 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
   const handleFavoritesClick = () => {
     const next = !favoritesOnly;
     setFavoritesOnly(next);
-    // scroll to menu so user sees the effect
     const el = document.querySelector('#menu');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    addToast('Signed out', 'info');
+    setMobileNavOpen(false);
+    onNavigate('#/');
   };
 
   return (
@@ -94,7 +102,7 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
         </button>
 
         {/* Desktop links */}
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-7 md:flex">
           {LINKS.map((l) => (
             <button
               key={l.href}
@@ -105,6 +113,15 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
               <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[#B46535] transition-all duration-300 group-hover:w-full" />
             </button>
           ))}
+          {isAdmin && (
+            <button
+              onClick={() => onNavigate('#/admin')}
+              className="group relative py-1 text-[0.92rem] font-medium text-[#6F5B4B] transition-colors hover:text-[#2B1E16]"
+            >
+              Admin
+              <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[#B46535] transition-all duration-300 group-hover:w-full" />
+            </button>
+          )}
         </div>
 
         {/* Actions */}
@@ -121,7 +138,7 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
             title="Saved favorites"
           >
             <Heart className={`h-[18px] w-[18px] ${favoritesOnly ? 'fill-[#B46535]' : ''}`} />
-            <span className="hidden sm:inline">{favoritesOnly ? 'Favorites' : 'Saved'}</span>
+            <span className="hidden lg:inline">{favoritesOnly ? 'Favorites' : 'Saved'}</span>
             {favorites.length > 0 && (
               <span className={`ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                 favoritesOnly ? 'bg-[#B46535] text-white' : 'bg-[#E0D3C3] text-[#2B1E16]'
@@ -149,6 +166,32 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
             )}
           </button>
 
+          {/* Auth (desktop) */}
+          <div className="hidden items-center gap-2 md:flex">
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="max-w-[120px] truncate text-sm text-[#6F5B4B]" title={user.name}>
+                  Hi, {user.name.split(' ')[0]}
+                </span>
+                <button
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD0BE] px-3 py-2 text-sm font-medium text-[#6F5B4B] hover:border-[#CDBBA6] hover:text-[#2B1E16]"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span className="hidden lg:inline">Sign out</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => onNavigate('#/login')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD0BE] px-3 py-2 text-sm font-medium text-[#6F5B4B] hover:border-[#CDBBA6] hover:text-[#2B1E16]"
+              >
+                <User className="h-4 w-4" />
+                Sign in
+              </button>
+            )}
+          </div>
+
           <button
             onClick={() => setMobileNavOpen(!mobileNavOpen)}
             className="ml-1 inline-flex h-10 w-10 items-center justify-center rounded-full text-[#2B1E16] hover:bg-[#F0E8DC] md:hidden"
@@ -173,6 +216,33 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
                 {l.label}
               </button>
             ))}
+            {isAdmin && (
+              <button
+                onClick={() => { setMobileNavOpen(false); onNavigate('#/admin'); }}
+                className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"
+              >
+                Admin
+              </button>
+            )}
+            <div className="my-2 h-px bg-[#E6DACC]" />
+            {user ? (
+              <>
+                <p className="px-3 py-2 text-sm text-[#6F5B4B]">Signed in as <span className="font-medium text-[#2B1E16]">{user.name}</span></p>
+                <button
+                  onClick={handleLogout}
+                  className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => { setMobileNavOpen(false); onNavigate('#/login'); }}
+                className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"
+              >
+                Sign in
+              </button>
+            )}
           </div>
           <p className="mt-5 px-3 font-serif text-sm italic text-[#6F5B4B]">
             Thoughtfully sourced. Brewed with intention.
@@ -181,4 +251,8 @@ export function Navbar({ onAdminClick }: { onAdminClick: () => void }) {
       )}
     </header>
   );
+}
+
+function cartCount(cart: { quantity: number }[]) {
+  return cart.reduce((s, i) => s + i.quantity, 0);
 }

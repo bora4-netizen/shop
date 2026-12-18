@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react';
+import { Coffee, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { useAuthStore } from '../auth/authStore';
+import { getPostAuthRedirect } from '../auth/guard';
+
+export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
+  const { user, role, initialized, loading, error, register, clearError } = useAuthStore();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const [localError, setLocalError] = useState('');
+
+  useEffect(() => {
+    if (initialized && user) {
+      onNavigate(getPostAuthRedirect(role));
+    }
+  }, [initialized, user, role, onNavigate]);
+
+  useEffect(() => () => clearError(), [clearError]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError('');
+    clearError();
+    const nm = name.trim();
+    const em = email.trim().toLowerCase();
+    if (!nm) { setLocalError('Full name is required.'); return; }
+    if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { setLocalError('Enter a valid email address.'); return; }
+    if (password.length < 8) { setLocalError('Password must be at least 8 characters.'); return; }
+    if (password !== confirm) { setLocalError('Passwords do not match.'); return; }
+    try {
+      const session = await register({ name: nm, email: em, password });
+      onNavigate(getPostAuthRedirect(session.user.role));
+    } catch {
+      // store sets error
+    }
+  };
+
+  const msg = localError || error;
+
+  return (
+    <div className="min-h-screen bg-[#FAF6F0] px-5 py-10 text-[#2B1E16]">
+      <div className="mx-auto max-w-md">
+        <button onClick={() => onNavigate('#/')} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
+          <ArrowLeft className="h-4 w-4" /> Back to store
+        </button>
+
+        <div className="mt-8 rounded-3xl border border-[#E6DACC] bg-[#FBF8F3] p-7 shadow-[0_12px_40px_rgba(43,30,22,0.06)]">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2B1E16] text-[#FAF6F0]">
+              <Coffee className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <p className="font-serif text-xl font-semibold text-[#2B1E16]">Roast <span className="text-[#B46535]">&</span> Ritual</p>
+            </div>
+          </div>
+
+          <p className="mt-7 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#B46535]">Join us</p>
+          <h1 className="mt-3 font-serif text-3xl font-semibold text-[#2B1E16]">Create an account</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#6F5B4B]">
+            Create a customer account to save your details for a smoother checkout experience.
+          </p>
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#5A4A3C]">Full name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                className="w-full rounded-xl border border-[#E0D3C3] bg-white/70 px-4 py-3 text-sm text-[#2B1E16] placeholder:text-[#A89A8A] focus:border-[#B46535] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#5A4A3C]">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                className="w-full rounded-xl border border-[#E0D3C3] bg-white/70 px-4 py-3 text-sm text-[#2B1E16] placeholder:text-[#A89A8A] focus:border-[#B46535] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#5A4A3C]">Password</label>
+              <div className="relative">
+                <input
+                  type={show ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  className="w-full rounded-xl border border-[#E0D3C3] bg-white/70 px-4 py-3 pr-11 text-sm text-[#2B1E16] placeholder:text-[#A89A8A] focus:border-[#B46535] focus:outline-none"
+                />
+                <button type="button" onClick={() => setShow((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-[#8A7A6A] hover:text-[#2B1E16]" aria-label={show ? 'Hide password' : 'Show password'}>
+                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-[#5A4A3C]">Confirm password</label>
+              <input
+                type={show ? 'text' : 'password'}
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="Re-enter password"
+                autoComplete="new-password"
+                className="w-full rounded-xl border border-[#E0D3C3] bg-white/70 px-4 py-3 text-sm text-[#2B1E16] placeholder:text-[#A89A8A] focus:border-[#B46535] focus:outline-none"
+              />
+            </div>
+
+            {msg && <p className="rounded-xl border border-[#EBCDCB] bg-[#FBF1F0] px-4 py-3 text-sm text-[#A44A42]">{msg}</p>}
+
+            <button type="submit" disabled={loading} className="w-full rounded-full bg-[#B46535] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#9A5230] disabled:opacity-70">
+              {loading ? 'Creating account...' : 'Create account'}
+            </button>
+          </form>
+
+          <p className="mt-6 text-sm text-[#6F5B4B]">
+            Already have an account?{' '}
+            <button onClick={() => onNavigate('#/login')} className="font-medium text-[#B46535] underline underline-offset-2 hover:text-[#9A5230]">
+              Sign in
+            </button>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   LayoutDashboard, Package, ShoppingBag, ArrowLeft, LogOut, Plus, Pencil, Trash2, Search, X,
-  DollarSign, Clock, CheckCircle2, Image as ImageIcon, Eye, EyeOff, ChevronRight
+  DollarSign, Clock, CheckCircle2, Image as ImageIcon, ChevronRight
 } from 'lucide-react';
 import { useStore, type AdminTab } from '../store';
+import { useAuthStore } from '../auth/authStore';
 import type { CaffeineLevel, Category, OrderStatus, Product } from '../types';
 import { formatDate, formatPrice, makeId } from '../utils';
 
@@ -11,60 +12,17 @@ const CATEGORIES: Exclude<Category, 'All'>[] = ['Espresso', 'Pour Over', 'Cold B
 const TAGS = ['Hot', 'Iced', 'Vegan', 'Dairy-Free', 'Gluten-Free', 'Best Seller'] as const;
 
 export function AdminDashboard({ onBack }: { onBack: () => void }) {
-  const authed = useStore((s) => s.adminAuthed);
-  const login = useStore((s) => s.adminLogin);
-  const logout = useStore((s) => s.adminLogout);
   const tab = useStore((s) => s.adminTab);
   const setTab = useStore((s) => s.setAdminTab);
-  const [pin, setPin] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [showPin, setShowPin] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const addToast = useStore((s) => s.addToast);
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!login(pin)) setPinError('Incorrect PIN. Try the demo PIN: 1234.');
-    else { setPin(''); setPinError(''); }
+  const handleLogout = async () => {
+    await logout();
+    addToast('Signed out', 'info');
+    onBack();
   };
-
-  if (!authed) {
-    return (
-      <div className="min-h-screen bg-[#FAF6F0] px-5 py-10">
-        <div className="mx-auto max-w-md">
-          <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
-            <ArrowLeft className="h-4 w-4" /> Back to store
-          </button>
-          <div className="mt-8 rounded-3xl border border-[#E6DACC] bg-[#FBF8F3] p-7 shadow-[0_12px_40px_rgba(43,30,22,0.06)]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#B46535]">Roast & Ritual</p>
-            <h1 className="mt-3 font-serif text-3xl font-semibold text-[#2B1E16]">Admin Portal</h1>
-            <p className="mt-2 text-sm leading-relaxed text-[#6F5B4B]">
-              Sign in to manage products, orders, and payments. <span className="font-medium text-[#2B1E16]">Demo PIN: 1234</span>
-            </p>
-            <form onSubmit={handleLogin} className="mt-6 space-y-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-[#5A4A3C]">Admin PIN</label>
-                <div className="relative">
-                  <input
-                    type={showPin ? 'text' : 'password'}
-                    value={pin}
-                    onChange={(e) => { setPin(e.target.value); setPinError(''); }}
-                    placeholder="Enter PIN"
-                    className={`w-full rounded-xl border bg-white/70 px-4 py-3 pr-11 text-sm text-[#2B1E16] placeholder:text-[#A89A8A] focus:border-[#B46535] ${pinError ? 'border-[#D9887F]' : 'border-[#E0D3C3]'}`}
-                  />
-                  <button type="button" onClick={() => setShowPin((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-[#8A7A6A] hover:text-[#2B1E16]" aria-label={showPin ? 'Hide PIN' : 'Show PIN'}>
-                    {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                {pinError && <p className="mt-1.5 text-xs text-[#C0564A]">{pinError}</p>}
-              </div>
-              <button type="submit" className="w-full rounded-full bg-[#B46535] px-6 py-3 text-sm font-semibold text-white hover:bg-[#9A5230]">
-                Sign in
-              </button>
-            </form>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   const nav: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -82,7 +40,7 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
               <p className="font-serif text-2xl font-semibold text-[#2B1E16]">Roast <span className="text-[#B46535]">&</span> Ritual</p>
               <p className="mt-1 text-xs uppercase tracking-[0.18em] text-[#8A7A6A]">Admin Dashboard</p>
             </div>
-            <button onClick={() => { logout(); onBack(); }} className="inline-flex items-center gap-2 rounded-full border border-[#DDD0BE] px-3 py-2 text-xs font-medium text-[#6F5B4B] hover:text-[#2B1E16] lg:hidden">
+            <button onClick={handleLogout} className="inline-flex items-center gap-2 rounded-full border border-[#DDD0BE] px-3 py-2 text-xs font-medium text-[#6F5B4B] hover:text-[#2B1E16] lg:hidden">
               <LogOut className="h-3.5 w-3.5" /> Logout
             </button>
           </div>
@@ -105,13 +63,14 @@ export function AdminDashboard({ onBack }: { onBack: () => void }) {
           </nav>
 
           <div className="mt-auto hidden pt-6 lg:block">
+            {user && <p className="mb-3 px-4 text-xs text-[#8A7A6A]">Signed in as <span className="font-medium text-[#5A4A3C]">{user.email}</span></p>}
             <button onClick={onBack} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#6F5B4B] hover:bg-[#F0E8DC] hover:text-[#2B1E16]">
               <ArrowLeft className="h-4 w-4" /> Back to store
             </button>
-            <button onClick={() => { logout(); onBack(); }} className="mt-1 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#6F5B4B] hover:bg-[#F5ECE8] hover:text-[#B46535]">
+            <button onClick={handleLogout} className="mt-1 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#6F5B4B] hover:bg-[#F5ECE8] hover:text-[#B46535]">
               <LogOut className="h-4 w-4" /> Logout
             </button>
-            <p className="mt-6 px-4 text-[11px] leading-relaxed text-[#9A8C7C]">Demo admin. PIN: 1234. Data is stored locally in this browser.</p>
+            <p className="mt-6 px-4 text-[11px] leading-relaxed text-[#9A8C7C]">Admin access is protected by role-based auth guard. Data is stored locally in this browser.</p>
           </div>
         </aside>
 
