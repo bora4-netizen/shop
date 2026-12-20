@@ -79,14 +79,15 @@ export function ItemModal() {
     setAddons((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!item.inStock) return;
     if (editingLine) {
-      updateCartLine(editingLine.lineId, options, qty);
+      const ok = await updateCartLine(editingLine.lineId, options, qty);
+      if (ok) close();
     } else {
-      addToCart(item, options, qty);
+      const ok = addToCart(item, options, qty);
+      if (ok) close();
     }
-    close();
   };
 
   const availableTemps: DrinkTemp[] = item.temperatures ?? ['Hot'];

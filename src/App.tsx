@@ -13,13 +13,15 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { useAuthStore } from './auth/authStore';
-import { getPostAuthRedirect, isAdminRole } from './auth/guard';
+import { getPostAuthRedirect } from './auth/guard';
 import { useStore } from './store';
+import { clearPendingCartItem } from './cart/pendingCart';
 
 type Route = 'store' | 'admin' | 'login' | 'register';
 
 function getRoute(): Route {
-  const h = window.location.hash.replace(/^#/, '').replace(/\/$/, '') || '/';
+  const raw = window.location.hash.replace(/^#/, '') || '/';
+  const h = raw.split('?')[0].replace(/\/$/, '') || '/';
   if (h === '/admin' || h === 'admin') return 'admin';
   if (h === '/login' || h === 'login') return 'login';
   if (h === '/register' || h === 'register') return 'register';
@@ -27,6 +29,11 @@ function getRoute(): Route {
   if (window.location.pathname.endsWith('/login')) return 'login';
   if (window.location.pathname.endsWith('/register')) return 'register';
   return 'store';
+}
+
+function hasCartIntent() {
+  const q = (window.location.hash || '').split('?')[1] || '';
+  return new URLSearchParams(q).get('intent') === 'add-to-cart';
 }
 
 function navigate(hash: string) {
@@ -37,7 +44,6 @@ function App() {
   const [route, setRoute] = useState<Route>(getRoute());
   const initialized = useAuthStore((s) => s.initialized);
   const user = useAuthStore((s) => s.user);
-  const role = useAuthStore((s) => s.role);
   const initialize = useAuthStore((s) => s.initialize);
   const addToast = useStore((s) => s.addToast);
   const lastGuardMessage = useRef('');
@@ -60,7 +66,7 @@ function App() {
         navigate('#/login');
         return;
       }
-      if (!isAdminRole(role)) {
+      if (user.role !== 'admin') {
         const msg = 'admin-blocked';
         if (lastGuardMessage.current !== msg) {
           lastGuardMessage.current = msg;
@@ -70,14 +76,18 @@ function App() {
         return;
       }
     }
-    // Guard: auth pages redirect authenticated users
-    if ((route === 'login' || route === 'register') && user) {
-      navigate(getPostAuthRedirect(role));
+    // Guard: auth pages redirect authenticated users (cart-intent flow handles itself)
+    if ((route === 'login' || route === 'register') && user && !hasCartIntent()) {
+      navigate(getPostAuthRedirect(user.role));
       return;
+    }
+    // Discard pending cart action when login flow is abandoned
+    if (route !== 'login' && route !== 'register' && !user) {
+      clearPendingCartItem();
     }
     // reset guard marker when on safe routes
     if (route !== 'admin') lastGuardMessage.current = '';
-  }, [route, initialized, user, role, addToast]);
+  }, [route, initialized, user, addToast]);
 
   const goStore = () => {
     navigate('#/');
@@ -125,7 +135,7 @@ function App() {
 
   // Admin (protected)
   if (route === 'admin') {
-    if (!user || !isAdminRole(role)) return <Redirecting />;
+    if (!user || user.role !== 'admin') return <Redirecting />;
     return (
       <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
         <AdminDashboard onBack={goStore} />

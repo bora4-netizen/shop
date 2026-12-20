@@ -30,3 +30,13 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Server auth configuration
+
+Admin identity is server-only and is never bundled into the client. Configure the API with:
+
+- `ADMIN_EMAIL` — email used to seed the initial admin account
+- `ADMIN_PASSWORD` — password used to seed the initial admin account
+- `DB_PATH` — optional SQLite file location
+
+If the admin variables are not set, assign `role = 'admin'` directly to a row in the `users` table. Never expose these values with a `VITE_`, `NEXT_PUBLIC_`, or `REACT_APP_` prefix. Every `/api/admin/*` route requires an authenticated session whose `role` is `admin`; anyone else receives `403 Forbidden`.

@@ -1,20 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Coffee, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { useAuthStore } from '../auth/authStore';
 import { getPostAuthRedirect } from '../auth/guard';
+import { useStore } from '../store';
+import { clearPendingCartItem, loadPendingCartItem } from '../cart/pendingCart';
+
+function readAuthIntent() {
+  const hash = window.location.hash || '';
+  const q = hash.split('?')[1] || '';
+  const params = new URLSearchParams(q);
+  return {
+    intent: params.get('intent'),
+    redirect: params.get('redirect'),
+  };
+}
 
 export function LoginPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
-  const { user, role, initialized, loading, error, login, clearError } = useAuthStore();
+  const { user, initialized, loading, error, login, clearError } = useAuthStore();
+  const resumePendingCartItem = useStore((s) => s.resumePendingCartItem);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [localError, setLocalError] = useState('');
+  const completedRef = useRef(false);
+  const intent = readAuthIntent();
+  const cartIntent = intent.intent === 'add-to-cart';
 
   useEffect(() => {
-    if (initialized && user) {
-      onNavigate(getPostAuthRedirect(role));
+    if (initialized && user && !completedRef.current) {
+      // If user is already logged in but arrived with cart intent, resume.
+      if (cartIntent && loadPendingCartItem()) {
+        completedRef.current = true;
+        resumePendingCartItem();
+        onNavigate(intent.redirect ? `#${intent.redirect}` : '#/');
+        return;
+      }
+      onNavigate(getPostAuthRedirect(user.role));
     }
-  }, [initialized, user, role, onNavigate]);
+  }, [initialized, user, onNavigate, cartIntent, intent.redirect, resumePendingCartItem]);
 
   useEffect(() => () => clearError(), [clearError]);
 
@@ -33,6 +56,15 @@ export function LoginPage({ onNavigate }: { onNavigate: (hash: string) => void }
     }
     try {
       const session = await login({ email: em, password });
+      const pending = loadPendingCartItem();
+      const isCartIntent = readAuthIntent().intent === 'add-to-cart';
+      if (pending && isCartIntent) {
+        completedRef.current = true;
+        resumePendingCartItem();
+        onNavigate(intent.redirect ? `#${intent.redirect}` : '#/');
+        return;
+      }
+      clearPendingCartItem();
       onNavigate(getPostAuthRedirect(session.user.role));
     } catch {
       // store sets error
@@ -44,7 +76,7 @@ export function LoginPage({ onNavigate }: { onNavigate: (hash: string) => void }
   return (
     <div className="min-h-screen bg-[#FAF6F0] px-5 py-10 text-[#2B1E16]">
       <div className="mx-auto max-w-md">
-        <button onClick={() => onNavigate('#/')} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
+        <button onClick={() => { if (cartIntent) clearPendingCartItem(); onNavigate('#/'); }} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
           <ArrowLeft className="h-4 w-4" /> Back to store
         </button>
 
@@ -61,7 +93,7 @@ export function LoginPage({ onNavigate }: { onNavigate: (hash: string) => void }
           <p className="mt-7 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#B46535]">Welcome back</p>
           <h1 className="mt-3 font-serif text-3xl font-semibold text-[#2B1E16]">Sign in</h1>
           <p className="mt-2 text-sm leading-relaxed text-[#6F5B4B]">
-            Sign in to your account. Admins will be taken to the dashboard.
+            {cartIntent ? 'Please sign in to add items to your bag. Your selection will be saved and added after you sign in.' : 'Sign in to your account to continue.'}
           </p>
 
           <form onSubmit={submit} className="mt-6 space-y-4">
@@ -102,14 +134,10 @@ export function LoginPage({ onNavigate }: { onNavigate: (hash: string) => void }
 
           <p className="mt-6 text-sm text-[#6F5B4B]">
             Don't have an account?{' '}
-            <button onClick={() => onNavigate('#/register')} className="font-medium text-[#B46535] underline underline-offset-2 hover:text-[#9A5230]">
+            <button onClick={() => onNavigate(cartIntent ? '#/register?redirect=/&intent=add-to-cart' : '#/register')} className="font-medium text-[#B46535] underline underline-offset-2 hover:text-[#9A5230]">
               Create one
             </button>
           </p>
-
-          <div className="mt-6 rounded-xl bg-[#F3EBE1] px-4 py-3 text-xs leading-relaxed text-[#6F5B4B]">
-            <span className="font-medium text-[#2B1E16]">Demo admin:</span> admin@roastandritual.co / Admin1234!
-          </div>
         </div>
       </div>
     </div>

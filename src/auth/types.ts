@@ -9,11 +9,6 @@ export interface AuthUser {
 
 export interface AuthSession {
   user: AuthUser;
-  /**
-   * Mock token placeholder. In a real backend integration this would be a
-   * JWT/session token issued by the server and verified on each request.
-   */
-  token: string;
 }
 
 export interface LoginInput {

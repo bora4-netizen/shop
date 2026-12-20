@@ -1,11 +1,10 @@
 import { create } from 'zustand';
 import { authService } from './authService';
-import type { AuthSession, AuthUser, LoginInput, RegisterInput, UserRole } from './types';
+import type { AuthSession, LoginInput, RegisterInput } from './types';
 
 interface AuthState {
   session: AuthSession | null;
-  user: AuthUser | null;
-  role: UserRole | null;
+  user: AuthSession['user'] | null;
   initialized: boolean;
   loading: boolean;
   error: string | null;
@@ -20,19 +19,20 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   session: null,
   user: null,
-  role: null,
   initialized: false,
   loading: false,
   error: null,
 
   initialize: async () => {
     set({ loading: true, error: null });
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Auth init timeout')), 5000),
+    );
     try {
-      const session = await authService.getSession();
-      const role = session ? await authService.getVerifiedRole() : null;
-      set({ session, user: session?.user ?? null, role, initialized: true, loading: false });
+      const session = await Promise.race([authService.getSession(), timeout]);
+      set({ session, user: session?.user ?? null, initialized: true, loading: false });
     } catch {
-      set({ session: null, user: null, role: null, initialized: true, loading: false });
+      set({ session: null, user: null, initialized: true, loading: false });
     }
   },
 
@@ -40,8 +40,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true, error: null });
     try {
       const { session } = await authService.login(input);
-      const role = await authService.getVerifiedRole();
-      set({ session, user: session.user, role, loading: false });
+      set({ session, user: session.user, loading: false });
       return session;
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Unable to sign in.';
@@ -54,8 +53,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true, error: null });
     try {
       const { session } = await authService.register(input);
-      const role = await authService.getVerifiedRole();
-      set({ session, user: session.user, role, loading: false });
+      set({ session, user: session.user, loading: false });
       return session;
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Unable to create account.';
@@ -69,7 +67,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       await authService.logout();
     } finally {
-      set({ session: null, user: null, role: null, loading: false });
+      set({ session: null, user: null, loading: false });
     }
   },
 
@@ -77,5 +75,5 @@ export const useAuthStore = create<AuthState>((set) => ({
 }));
 
 export function useIsAdmin() {
-  return useAuthStore((s) => s.role === 'admin' && !!s.session);
+  return useAuthStore((s) => s.user?.role === 'admin' && !!s.session);
 }

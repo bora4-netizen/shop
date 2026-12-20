@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ShoppingBag, Heart, Menu, X, Coffee, LogOut, User } from 'lucide-react';
 import { useStore } from '../store';
 import { useAuthStore } from '../auth/authStore';
-import { isAdminRole } from '../auth/guard';
-
-const LINKS = [
-  { label: 'Menu', href: '#menu' },
-  { label: 'Our Story', href: '#story' },
-  { label: 'Visit Us', href: '#visit' },
-  { label: 'Order Status', href: '#order-status' },
-];
+import i18n from '../i18n';
 
 export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
+  const { t } = useTranslation();
+  const LINKS = [
+    { label: t('nav_menu'), href: '#menu' },
+    { label: t('nav_ourstory'), href: '#story' },
+    { label: t('nav_visitus'), href: '#visit' },
+    { label: t('nav_orderstatus'), href: '#order-status' },
+  ];
   const [scrolled, setScrolled] = useState(false);
   const cart = useStore((s) => s.cart);
   const favorites = useStore((s) => s.favorites);
@@ -25,9 +26,8 @@ export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const addToast = useStore((s) => s.addToast);
 
   const user = useAuthStore((s) => s.user);
-  const role = useAuthStore((s) => s.role);
   const logout = useAuthStore((s) => s.logout);
-  const isAdmin = isAdminRole(role) && !!user;
+  const isAdmin = user?.role === 'admin';
 
   const count = cartCount(cart);
   const prevCount = useRef(count);
@@ -113,15 +113,6 @@ export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
               <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[#B46535] transition-all duration-300 group-hover:w-full" />
             </button>
           ))}
-          {isAdmin && (
-            <button
-              onClick={() => onNavigate('#/admin')}
-              className="group relative py-1 text-[0.92rem] font-medium text-[#6F5B4B] transition-colors hover:text-[#2B1E16]"
-            >
-              Admin
-              <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[#B46535] transition-all duration-300 group-hover:w-full" />
-            </button>
-          )}
         </div>
 
         {/* Actions */}
@@ -173,6 +164,14 @@ export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
                 <span className="max-w-[120px] truncate text-sm text-[#6F5B4B]" title={user.name}>
                   Hi, {user.name.split(' ')[0]}
                 </span>
+                {isAdmin && (
+                  <button
+                    onClick={() => onNavigate('#/admin')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD0BE] px-3 py-2 text-sm font-medium text-[#6F5B4B] hover:border-[#CDBBA6] hover:text-[#2B1E16]"
+                  >
+                    Admin
+                  </button>
+                )}
                 <button
                   onClick={handleLogout}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD0BE] px-3 py-2 text-sm font-medium text-[#6F5B4B] hover:border-[#CDBBA6] hover:text-[#2B1E16]"
@@ -191,6 +190,34 @@ export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
               </button>
             )}
           </div>
+
+          {/* Language switcher */}
+          <button
+            onClick={() => {
+              const current = t('nav_menu') === 'Menu' ? 'en' : 'km';
+              i18n.changeLanguage(current);
+            }}
+            className={`relative flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-medium transition-all ${
+              i18n.language === 'km'
+                ? 'border-[#B46535] bg-[#B46535]/10 text-[#B46535]'
+                : 'border-transparent text-[#6F5B4B] hover:bg-[#F0E8DC] hover:text-[#2B1E16]'
+            }`}
+            aria-label={`Switch to ${t('nav_menu') === 'Menu' ? 'English' : 'Khmer'} language`}
+          >
+            {i18n.language === 'km' ? 'ខ្មែរ' : t('nav_menu')}
+            <svg
+              className="h-4 w-4 rotate-180 fill-current text-[#6F5B4B]"
+              viewBox="0 0 24 24"
+              strokeWidth={2}
+              stroke="currentColor"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="6" y1="18" x2="18" y2="6" />
+            </svg>
+          </button>
 
           <button
             onClick={() => setMobileNavOpen(!mobileNavOpen)}
@@ -216,18 +243,18 @@ export function Navbar({ onNavigate }: { onNavigate: (hash: string) => void }) {
                 {l.label}
               </button>
             ))}
-            {isAdmin && (
-              <button
-                onClick={() => { setMobileNavOpen(false); onNavigate('#/admin'); }}
-                className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"
-              >
-                Admin
-              </button>
-            )}
             <div className="my-2 h-px bg-[#E6DACC]" />
             {user ? (
               <>
                 <p className="px-3 py-2 text-sm text-[#6F5B4B]">Signed in as <span className="font-medium text-[#2B1E16]">{user.name}</span></p>
+                {isAdmin && (
+                  <button
+                    onClick={() => { setMobileNavOpen(false); onNavigate('#/admin'); }}
+                    className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"
+                  >
+                    Admin
+                  </button>
+                )}
                 <button
                   onClick={handleLogout}
                   className="rounded-lg px-3 py-3 text-left text-[0.95rem] font-medium text-[#2B1E16] hover:bg-[#F0E8DC]"

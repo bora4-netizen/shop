@@ -3,6 +3,9 @@ import { persist } from 'zustand/middleware';
 import { SEED_PRODUCTS } from './data/menu';
 import type { CartItem, CustomizationOptions, MenuItem, Order, OrderStatus, PaymentRecord, Product, PromoCode, Toast } from './types';
 import { calcUnitPrice } from './utils';
+import { useAuthStore } from './auth/authStore';
+import { clearPendingCartItem, loadPendingCartItem, savePendingCartItem } from './cart/pendingCart';
+import { deleteCartItem, patchCartItem, postCartItem, ApiError } from './cart/cartApi';
 
 export const PROMO_CODES: PromoCode[] = [
   { code: 'FIRST10', type: 'percent', value: 10, label: '10% off your order' },
@@ -19,6 +22,14 @@ function optionsKey(itemId: string, options: CustomizationOptions) {
     addons: [...options.addons].sort(),
     note: options.specialInstructions.trim(),
   });
+}
+
+function isAuthenticated() {
+  return !!useAuthStore.getState().user;
+}
+
+function redirectToLoginForCart() {
+  window.location.hash = '#/login?redirect=/&intent=add-to-cart';
 }
 
 function makeLineId() {
@@ -50,11 +61,13 @@ interface StoreState {
   adminTab: AdminTab;
 
   // cart actions
-  addToCart: (item: MenuItem, options: CustomizationOptions, quantity: number) => void;
-  updateCartQuantity: (lineId: string, quantity: number) => void;
-  removeFromCart: (lineId: string) => void;
+  addToCart: (item: MenuItem, options: CustomizationOptions, quantity: number) => boolean;
+  updateCartQuantity: (lineId: string, quantity: number) => Promise<boolean>;
+  removeFromCart: (lineId: string) => Promise<boolean>;
   clearCart: () => void;
-  updateCartLine: (lineId: string, options: CustomizationOptions, quantity: number) => void;
+  updateCartLine: (lineId: string, options: CustomizationOptions, quantity: number) => Promise<boolean>;
+  requireCartAuth: (pending: { item: MenuItem; options: CustomizationOptions; quantity: number; mode: 'add' | 'edit'; editingLineId?: string | null }) => boolean;
+  resumePendingCartItem: () => { resumed: boolean; itemName?: string };
 
   // promo
   applyPromo: (code: string) => { ok: boolean; message: string };
@@ -113,11 +126,43 @@ export const useStore = create<StoreState>()(
 
       adminTab: 'overview',
 
+      requireCartAuth: (pending) => {
+        if (isAuthenticated()) return true;
+        savePendingCartItem({
+          item: {
+            id: pending.item.id,
+            name: pending.item.name,
+            price: pending.item.price,
+            image: pending.item.image,
+            isDrink: pending.item.isDrink,
+            customizable: pending.item.customizable,
+            inStock: pending.item.inStock,
+          },
+          options: pending.options,
+          quantity: pending.quantity,
+          mode: pending.mode,
+          editingLineId: pending.editingLineId ?? null,
+        });
+        get().addToast('Please sign in to add items to your bag.', 'info');
+        redirectToLoginForCart();
+        return false;
+      },
+
       addToCart: (item, options, quantity) => {
         if (!item.inStock) {
           get().addToast('This item is currently out of stock.', 'error');
-          return;
+          return false;
         }
+        if (!isAuthenticated()) {
+          get().requireCartAuth({ item, options, quantity, mode: 'add' });
+          return false;
+        }
+        // Protected cart mutation (mock endpoint enforces auth; returns 401 when missing)
+        void postCartItem({ itemId: item.id, options, quantity }).catch((e) => {
+          if (e instanceof ApiError && e.status === 401) {
+            get().requireCartAuth({ item, options, quantity, mode: 'add' });
+          }
+        });
         const key = optionsKey(item.id, options);
         const unitPrice = calcUnitPrice(item, options);
         const existing = get().cart.find((c) => optionsKey(c.itemId, c.options) === key);
@@ -145,33 +190,62 @@ export const useStore = create<StoreState>()(
           set({ cart: [...get().cart, line] });
         }
         get().addToast(`Added ${item.name} to cart`);
+        return true;
       },
 
-      updateCartQuantity: (lineId, quantity) => {
+      updateCartQuantity: async (lineId, quantity) => {
+        if (!isAuthenticated()) {
+          get().addToast('Please sign in to update your bag.', 'info');
+          redirectToLoginForCart();
+          return false;
+        }
+        try {
+          if (quantity <= 0) await deleteCartItem(lineId);
+          else await patchCartItem(lineId, { quantity });
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; }
+        }
         if (quantity <= 0) {
           set({ cart: get().cart.filter((c) => c.lineId !== lineId) });
-          return;
+          return true;
         }
         set({
           cart: get().cart.map((c) =>
             c.lineId === lineId ? { ...c, quantity: Math.min(20, quantity) } : c,
           ),
         });
+        return true;
       },
 
-      removeFromCart: (lineId) => {
+      removeFromCart: async (lineId) => {
+        if (!isAuthenticated()) {
+          get().addToast('Please sign in to update your bag.', 'info');
+          redirectToLoginForCart();
+          return false;
+        }
         const item = get().cart.find((c) => c.lineId === lineId);
+        try { await deleteCartItem(lineId); } catch (e) { if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; } }
         set({ cart: get().cart.filter((c) => c.lineId !== lineId) });
         if (item) get().addToast(`Removed ${item.name} from cart`, 'info');
+        return true;
       },
 
       clearCart: () => {
         set({ cart: [], appliedPromo: null });
       },
 
-      updateCartLine: (lineId, options, quantity) => {
+      updateCartLine: async (lineId, options, quantity) => {
+        if (!isAuthenticated()) {
+          const line = get().cart.find((c) => c.lineId === lineId);
+          if (line) {
+            const product = get().products.find((p) => p.id === line.itemId);
+            if (product) get().requireCartAuth({ item: product, options, quantity, mode: 'edit', editingLineId: lineId });
+          }
+          return false;
+        }
         const line = get().cart.find((c) => c.lineId === lineId);
-        if (!line) return;
+        if (!line) return false;
+        try { await patchCartItem(lineId, { options, quantity }); } catch (e) { if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; } }
         const unitPrice = calcUnitPrice({ price: line.price, isDrink: line.isDrink, customizable: line.customizable } as MenuItem, options);
         const newKey = optionsKey(line.itemId, options);
         const other = get().cart.find((c) => c.lineId !== lineId && optionsKey(c.itemId, c.options) === newKey);
@@ -193,6 +267,54 @@ export const useStore = create<StoreState>()(
           });
         }
         get().addToast('Cart item updated');
+        return true;
+      },
+
+      resumePendingCartItem: () => {
+        const pending = loadPendingCartItem();
+        if (!pending) return { resumed: false };
+        if (!isAuthenticated()) return { resumed: false };
+        const product = get().products.find((p) => p.id === pending.item.id);
+        if (!product || !product.inStock) {
+          clearPendingCartItem();
+          get().addToast('That item is no longer available.', 'error');
+          return { resumed: false };
+        }
+        // If it was an edit and the line still exists, update it; otherwise add.
+        if (pending.mode === 'edit' && pending.editingLineId && get().cart.some((c) => c.lineId === pending.editingLineId)) {
+          void get().updateCartLine(pending.editingLineId, pending.options, pending.quantity);
+          clearPendingCartItem();
+          return { resumed: true, itemName: product.name };
+        }
+        // Reuse internal add logic by calling addToCart now that user is authed
+        clearPendingCartItem();
+        const key = optionsKey(product.id, pending.options);
+        const unitPrice = calcUnitPrice(product, pending.options);
+        const existing = get().cart.find((c) => optionsKey(c.itemId, c.options) === key);
+        void postCartItem({ itemId: product.id, options: pending.options, quantity: pending.quantity }).catch(() => {});
+        if (existing) {
+          set({
+            cart: get().cart.map((c) =>
+              c.lineId === existing.lineId ? { ...c, quantity: Math.min(20, c.quantity + pending.quantity) } : c,
+            ),
+          });
+        } else {
+          const line: CartItem = {
+            lineId: makeLineId(),
+            itemId: product.id,
+            name: product.name,
+            price: product.price,
+            image: product.image,
+            quantity: Math.min(20, pending.quantity),
+            isDrink: product.isDrink,
+            customizable: product.customizable,
+            options: pending.options,
+            unitPrice,
+          };
+          set({ cart: [...get().cart, line] });
+        }
+        get().addToast(`Signed in — added ${product.name} to your cart`);
+        return { resumed: true, itemName: product.name };
       },
 
       applyPromo: (code) => {

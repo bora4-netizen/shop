@@ -1,22 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Coffee, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { useAuthStore } from '../auth/authStore';
 import { getPostAuthRedirect } from '../auth/guard';
+import { useStore } from '../store';
+import { clearPendingCartItem, loadPendingCartItem } from '../cart/pendingCart';
+
+function readAuthIntent() {
+  const hash = window.location.hash || '';
+  const q = hash.split('?')[1] || '';
+  const params = new URLSearchParams(q);
+  return { intent: params.get('intent'), redirect: params.get('redirect') };
+}
 
 export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
-  const { user, role, initialized, loading, error, register, clearError } = useAuthStore();
+  const { user, initialized, loading, error, register, clearError } = useAuthStore();
+  const resumePendingCartItem = useStore((s) => s.resumePendingCartItem);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [localError, setLocalError] = useState('');
+  const completedRef = useRef(false);
+  const intent = readAuthIntent();
+  const cartIntent = intent.intent === 'add-to-cart';
 
   useEffect(() => {
-    if (initialized && user) {
-      onNavigate(getPostAuthRedirect(role));
+    if (initialized && user && !completedRef.current) {
+      if (cartIntent && loadPendingCartItem()) {
+        completedRef.current = true;
+        resumePendingCartItem();
+        onNavigate(intent.redirect ? `#${intent.redirect}` : '#/');
+        return;
+      }
+      onNavigate(getPostAuthRedirect(user.role));
     }
-  }, [initialized, user, role, onNavigate]);
+  }, [initialized, user, onNavigate, cartIntent, intent.redirect, resumePendingCartItem]);
 
   useEffect(() => () => clearError(), [clearError]);
 
@@ -32,6 +51,15 @@ export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => voi
     if (password !== confirm) { setLocalError('Passwords do not match.'); return; }
     try {
       const session = await register({ name: nm, email: em, password });
+      const pending = loadPendingCartItem();
+      const isCartIntent = readAuthIntent().intent === 'add-to-cart';
+      if (pending && isCartIntent) {
+        completedRef.current = true;
+        resumePendingCartItem();
+        onNavigate(intent.redirect ? `#${intent.redirect}` : '#/');
+        return;
+      }
+      clearPendingCartItem();
       onNavigate(getPostAuthRedirect(session.user.role));
     } catch {
       // store sets error
@@ -43,7 +71,7 @@ export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => voi
   return (
     <div className="min-h-screen bg-[#FAF6F0] px-5 py-10 text-[#2B1E16]">
       <div className="mx-auto max-w-md">
-        <button onClick={() => onNavigate('#/')} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
+        <button onClick={() => { if (cartIntent) clearPendingCartItem(); onNavigate('#/'); }} className="inline-flex items-center gap-2 text-sm font-medium text-[#6F5B4B] hover:text-[#2B1E16]">
           <ArrowLeft className="h-4 w-4" /> Back to store
         </button>
 
@@ -60,7 +88,7 @@ export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => voi
           <p className="mt-7 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#B46535]">Join us</p>
           <h1 className="mt-3 font-serif text-3xl font-semibold text-[#2B1E16]">Create an account</h1>
           <p className="mt-2 text-sm leading-relaxed text-[#6F5B4B]">
-            Create a customer account to save your details for a smoother checkout experience.
+            {cartIntent ? 'Please sign in to add items to your bag. Create an account and we’ll add your selection automatically.' : 'Create a customer account to save your details for a smoother checkout experience.'}
           </p>
 
           <form onSubmit={submit} className="mt-6 space-y-4">
@@ -123,7 +151,7 @@ export function RegisterPage({ onNavigate }: { onNavigate: (hash: string) => voi
 
           <p className="mt-6 text-sm text-[#6F5B4B]">
             Already have an account?{' '}
-            <button onClick={() => onNavigate('#/login')} className="font-medium text-[#B46535] underline underline-offset-2 hover:text-[#9A5230]">
+            <button onClick={() => onNavigate(cartIntent ? '#/login?redirect=/&intent=add-to-cart' : '#/login')} className="font-medium text-[#B46535] underline underline-offset-2 hover:text-[#9A5230]">
               Sign in
             </button>
           </p>
