@@ -14,7 +14,7 @@ export function Footer() {
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
   const [signedUp, setSignedUp] = useState(false);
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState(() => new Date());
 
   // tick every minute for open/closed status
   useEffect(() => {
@@ -36,7 +36,13 @@ export function Footer() {
       return;
     }
     const key = 'rr_newsletter_emails';
-    const existing: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+    let existing: string[] = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || '[]') as unknown;
+      existing = Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === 'string') : [];
+    } catch {
+      existing = [];
+    }
     if (existing.includes(v)) {
       setEmailError('This email is already on the list.');
       return;
@@ -232,7 +238,7 @@ export function Footer() {
             </span>
             <span className="font-serif text-base text-[#D8CABB]">Roast <span className="text-[#D4A87A]">&</span> Ritual</span>
           </div>
-          <p className="text-xs text-[#9A8C7C]">© {new Date().getFullYear()} Roast &amp; Ritual Coffee. All rights reserved.</p>
+          <p className="text-xs text-[#9A8C7C]">© {now.getFullYear()} Roast &amp; Ritual Coffee. All rights reserved.</p>
           <div className="flex items-center gap-5 text-xs">
             <button onClick={() => document.querySelector('#menu')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-[#D8CABB]">Menu</button>
             <button onClick={() => document.querySelector('#story')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-[#D8CABB]">Our Story</button>

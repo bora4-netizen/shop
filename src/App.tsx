@@ -10,12 +10,14 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { Toasts } from './components/Toasts';
 import { AdminDashboard } from './components/AdminDashboard';
+import { MaintenancePage } from './components/MaintenancePage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { useAuthStore } from './auth/authStore';
 import { getPostAuthRedirect } from './auth/guard';
 import { useStore } from './store';
 import { clearPendingCartItem } from './cart/pendingCart';
+import { animateThemeChange } from './theme';
 
 type Route = 'store' | 'admin' | 'login' | 'register';
 
@@ -42,10 +44,21 @@ function navigate(hash: string) {
 
 function App() {
   const [route, setRoute] = useState<Route>(getRoute());
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('rr_theme') === 'dark' ? 'dark' : 'light'));
+  const isDark = theme === 'dark';
+  const toggleTheme = () => {
+    animateThemeChange();
+    setTheme((v) => (v === 'dark' ? 'light' : 'dark'));
+  };
+  const userThemeClass = `user-theme${isDark ? ' dark' : ''}`;
   const initialized = useAuthStore((s) => s.initialized);
   const user = useAuthStore((s) => s.user);
   const initialize = useAuthStore((s) => s.initialize);
   const addToast = useStore((s) => s.addToast);
+  const loadCatalog = useStore((s) => s.loadCatalog);
+  const syncMyOrders = useStore((s) => s.syncMyOrders);
+  const settings = useStore((s) => s.settings);
+  const userId = user?.id;
   const lastGuardMessage = useRef('');
 
   useEffect(() => {
@@ -53,10 +66,58 @@ function App() {
   }, [initialize]);
 
   useEffect(() => {
+    localStorage.setItem('rr_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
     const onHash = () => setRoute(getRoute());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  useEffect(() => {
+    if (route === 'store') void loadCatalog();
+  }, [route, loadCatalog]);
+
+  useEffect(() => {
+    if (route === 'store' && userId) void syncMyOrders();
+  }, [route, userId, syncMyOrders]);
+
+  useEffect(() => {
+    const sync = () => {
+      if (document.visibilityState === 'visible' && getRoute() === 'store' && useAuthStore.getState().user) void syncMyOrders();
+    };
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [syncMyOrders]);
+
+  useEffect(() => {
+    const refreshCatalog = () => {
+      if (document.visibilityState === 'visible' && getRoute() === 'store') void loadCatalog(true);
+    };
+    window.addEventListener('focus', refreshCatalog);
+    window.addEventListener('hashchange', refreshCatalog);
+    document.addEventListener('visibilitychange', refreshCatalog);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('admin-resource-invalidate');
+      channel.onmessage = () => {
+        if (getRoute() === 'store') void loadCatalog(true);
+      };
+    }
+
+    return () => {
+      window.removeEventListener('focus', refreshCatalog);
+      window.removeEventListener('hashchange', refreshCatalog);
+      document.removeEventListener('visibilitychange', refreshCatalog);
+      channel?.close();
+    };
+  }, [loadCatalog]);
 
   // Guard: protect /admin
   useEffect(() => {
@@ -103,10 +164,10 @@ function App() {
   // While auth initializes, avoid flashing protected content.
   if (!initialized) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAF6F0] text-[#2B1E16]">
+      <div className={`${userThemeClass} flex min-h-screen items-center justify-center bg-[#FAF6F0] dark:bg-[#141110] text-[#2B1E16] dark:text-[#F5EEE6]`}>
         <div className="text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E0D3C3] border-t-[#B46535]" />
-          <p className="mt-4 font-serif text-lg text-[#6F5B4B]">Loading...</p>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E0D3C3] dark:border-[#3A2F26] border-t-[#B46535]" />
+          <p className="mt-4 font-serif text-lg text-[#6F5B4B] dark:text-[#CFC0B0]">Loading...</p>
         </div>
         <Toasts />
       </div>
@@ -117,7 +178,7 @@ function App() {
   if (route === 'login') {
     if (user) return <Redirecting />;
     return (
-      <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
+      <div className={`${userThemeClass} min-h-screen bg-[#FAF6F0] dark:bg-[#141110] text-[#2B1E16] dark:text-[#F5EEE6]`}>
         <LoginPage onNavigate={handleNavigate} />
         <Toasts />
       </div>
@@ -126,7 +187,7 @@ function App() {
   if (route === 'register') {
     if (user) return <Redirecting />;
     return (
-      <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
+      <div className={`${userThemeClass} min-h-screen bg-[#FAF6F0] dark:bg-[#141110] text-[#2B1E16] dark:text-[#F5EEE6]`}>
         <RegisterPage onNavigate={handleNavigate} />
         <Toasts />
       </div>
@@ -145,9 +206,17 @@ function App() {
   }
 
   // Storefront (public)
+  if (settings?.maintenanceMode && user?.role !== 'admin') {
+    return (
+      <div className={userThemeClass}>
+        <MaintenancePage onNavigate={handleNavigate} />
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#2B1E16]">
-      <Navbar onNavigate={handleNavigate} />
+    <div className={`${userThemeClass} min-h-screen bg-[#FAF6F0] dark:bg-[#141110] text-[#2B1E16] dark:text-[#F5EEE6]`}>
+      <Navbar onNavigate={handleNavigate} dark={isDark} onToggleTheme={toggleTheme} />
       <main>
         <Hero />
         <MenuSection />

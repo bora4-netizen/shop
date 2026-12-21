@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
-import { SEED_PRODUCTS } from '../src/data/menu';
+import { SEED_CATEGORY_TRANSLATIONS, SEED_PRODUCTS, SEED_PRODUCT_TRANSLATIONS } from '../src/data/menu';
 import { hashPassword } from './security';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -54,34 +54,69 @@ function seedAdmin(db: Db, timestamp: string): void {
   `).run('usr_admin_1', 'Roast & Ritual Admin', adminEmail, hashPassword(adminPassword), timestamp, timestamp);
 }
 
+function syncSeedTranslations(db: Db): void {
+  const updateCategoryName = db.prepare("UPDATE categories SET name_km = ? WHERE id = ? AND (name_km IS NULL OR name_km = '')");
+  const updateCategoryDescription = db.prepare("UPDATE categories SET description_km = ? WHERE id = ? AND (description_km IS NULL OR description_km = '')");
+  const updateProductName = db.prepare("UPDATE products SET name_km = ? WHERE id = ? AND (name_km IS NULL OR name_km = '')");
+  const updateProductDescription = db.prepare("UPDATE products SET description_km = ? WHERE id = ? AND (description_km IS NULL OR description_km = '')");
+  const updateProductNotes = db.prepare("UPDATE products SET tasting_notes_km = ? WHERE id = ? AND (tasting_notes_km IS NULL OR tasting_notes_km = '')");
+
+  db.transaction(() => {
+    for (const [name, translation] of Object.entries(SEED_CATEGORY_TRANSLATIONS)) {
+      const id = `cat_${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`;
+      updateCategoryName.run(translation.nameKm, id);
+      updateCategoryDescription.run(translation.descriptionKm, id);
+    }
+    for (const [id, translation] of Object.entries(SEED_PRODUCT_TRANSLATIONS)) {
+      updateProductName.run(translation.nameKm ?? '', id);
+      updateProductDescription.run(translation.descriptionKm ?? '', id);
+      updateProductNotes.run(translation.tastingNotesKm ?? '', id);
+    }
+  })();
+}
+
 function seed(db: Db): void {
   const timestamp = now();
   seedAdmin(db, timestamp);
 
   const alreadySeeded = db.prepare("SELECT value FROM app_meta WHERE key = 'catalog_seed_v1'").get();
-  if (alreadySeeded) return;
+  if (alreadySeeded) {
+    syncSeedTranslations(db);
+    return;
+  }
 
   db.transaction(() => {
     const categoryIds = new Map<string, string>();
     const categories = [...new Set(SEED_PRODUCTS.map((product) => product.category))];
     const insertCategory = db.prepare(`
-      INSERT OR IGNORE INTO categories (id, name, description, image, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT OR IGNORE INTO categories (id, name, name_km, description, description_km, image, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     categories.forEach((name, index) => {
       const id = `cat_${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`;
       categoryIds.set(name, id);
       const firstImage = SEED_PRODUCTS.find((product) => product.category === name)?.image ?? '';
-      insertCategory.run(id, name, `${name} selection, prepared with intention.`, firstImage, index, timestamp, timestamp);
+      const translation = SEED_CATEGORY_TRANSLATIONS[name];
+      insertCategory.run(
+        id,
+        name,
+        translation?.nameKm ?? '',
+        `${name} selection, prepared with intention.`,
+        translation?.descriptionKm ?? '',
+        firstImage,
+        index,
+        timestamp,
+        timestamp,
+      );
     });
 
     const insertProduct = db.prepare(`
       INSERT OR IGNORE INTO products (
-        id, category_id, name, description, tasting_notes, image, is_drink, customizable,
+        id, category_id, name, name_km, description, description_km, tasting_notes, tasting_notes_km, image, is_drink, customizable,
         temperatures, default_temp, caffeine_level, caffeine_mg, allergens, tags, popularity,
         is_available, regular_price, sale_price, stock_qty, low_stock_threshold, created_at, updated_at
       ) VALUES (
-        @id, @categoryId, @name, @description, @tastingNotes, @image, @isDrink, @customizable,
+        @id, @categoryId, @name, @nameKm, @description, @descriptionKm, @tastingNotes, @tastingNotesKm, @image, @isDrink, @customizable,
         @temperatures, @defaultTemp, @caffeineLevel, @caffeineMg, @allergens, @tags, @popularity,
         @isAvailable, @regularPrice, NULL, @stockQty, 5, @createdAt, @updatedAt
       )
@@ -98,8 +133,11 @@ function seed(db: Db): void {
         id: product.id,
         categoryId,
         name: product.name,
+        nameKm: product.nameKm ?? '',
         description: product.description,
+        descriptionKm: product.descriptionKm ?? '',
         tastingNotes: product.tastingNotes,
+        tastingNotesKm: product.tastingNotesKm ?? '',
         image: product.image,
         isDrink: product.isDrink ? 1 : 0,
         customizable: product.customizable ? 1 : 0,

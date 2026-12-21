@@ -6,11 +6,116 @@ import { calcUnitPrice } from './utils';
 import { useAuthStore } from './auth/authStore';
 import { clearPendingCartItem, loadPendingCartItem, savePendingCartItem } from './cart/pendingCart';
 import { deleteCartItem, patchCartItem, postCartItem, ApiError } from './cart/cartApi';
+import { api, normalizeApiOrder, paymentFromOrder, type ApiProduct, type ApiRow } from './lib/api';
 
-export const PROMO_CODES: PromoCode[] = [
-  { code: 'FIRST10', type: 'percent', value: 10, label: '10% off your order' },
-  { code: 'COFFEE5', type: 'flat', value: 5, minSubtotal: 15, label: '$5 off orders over $15' },
-];
+
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  nameKm?: string;
+  description: string;
+  descriptionKm?: string;
+  image: string;
+  icon: string;
+  sortOrder: number;
+}
+
+export interface CatalogSettings {
+  cafeName: string;
+  tagline: string;
+  contactEmail: string;
+  contactPhone: string;
+  address: string;
+  currency: string;
+  taxRate: number;
+  orderRules: string;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+}
+
+const DEFAULT_SETTINGS: CatalogSettings = {
+  cafeName: 'Roast & Ritual',
+  tagline: '',
+  contactEmail: 'hello@roastandritual.co',
+  contactPhone: '',
+  address: '',
+  currency: 'USD',
+  taxRate: 0.1,
+  orderRules: '',
+  maintenanceMode: false,
+  maintenanceMessage: '',
+};
+
+function normalizeSettings(raw: unknown): CatalogSettings {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as ApiRow;
+  return {
+    cafeName: String(s.cafeName ?? DEFAULT_SETTINGS.cafeName),
+    tagline: String(s.tagline ?? ''),
+    contactEmail: String(s.contactEmail ?? DEFAULT_SETTINGS.contactEmail),
+    contactPhone: String(s.contactPhone ?? ''),
+    address: String(s.address ?? ''),
+    currency: String(s.currency ?? 'USD'),
+    taxRate: Number.isFinite(Number(s.taxRate)) ? Number(s.taxRate) : 0.1,
+    orderRules: String(s.orderRules ?? ''),
+    maintenanceMode: Boolean(s.maintenanceMode),
+    maintenanceMessage: String(s.maintenanceMessage ?? ''),
+  };
+}
+
+const VALID_TAGS = new Set(['Best Seller', 'Vegan', 'Dairy-Free', 'Gluten-Free', 'Iced', 'Hot']);
+
+function normalizeProduct(raw: ApiProduct): Product {
+  const level = String(raw.caffeineLevel ?? '');
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.map(String).filter((tag) => VALID_TAGS.has(tag)) as Product['tags']
+    : [];
+  const temperatures = Array.isArray(raw.temperatures)
+    ? raw.temperatures.filter((temp): temp is 'Hot' | 'Iced' => temp === 'Hot' || temp === 'Iced')
+    : undefined;
+
+  return {
+    id: String(raw.id ?? ''),
+    name: String(raw.name ?? ''),
+    nameKm: String(raw.nameKm ?? ''),
+    description: String(raw.description ?? ''),
+    descriptionKm: String(raw.descriptionKm ?? ''),
+    tastingNotes: Array.isArray(raw.tastingNotes) ? raw.tastingNotes.join(', ') : String(raw.tastingNotes ?? ''),
+    tastingNotesKm: Array.isArray(raw.tastingNotesKm) ? raw.tastingNotesKm.join(', ') : String(raw.tastingNotesKm ?? ''),
+    price: Number(raw.price ?? 0),
+    category: String(raw.category ?? ''),
+    categoryNameKm: String(raw.categoryNameKm ?? ''),
+    categoryId: raw.categoryId ? String(raw.categoryId) : undefined,
+    image: String(raw.image ?? ''),
+    isDrink: Boolean(raw.isDrink),
+    customizable: Boolean(raw.customizable),
+    temperatures,
+    defaultTemp: raw.defaultTemp === 'Iced' ? 'Iced' : raw.defaultTemp === 'Hot' ? 'Hot' : undefined,
+    caffeineLevel: level === 'None' || level === 'Low' || level === 'Medium' || level === 'High' ? level : 'Medium',
+    caffeineMg: Number(raw.caffeineMg ?? 0),
+    allergens: Array.isArray(raw.allergens) ? raw.allergens.map(String) : [],
+    tags,
+    popularity: Number(raw.popularity ?? 0),
+    inStock: raw.inStock ?? (Boolean(raw.isAvailable) && Number(raw.stockQty) > 0),
+  };
+}
+
+function normalizeCategory(raw: ApiRow): CatalogCategory | null {
+  const id = String(raw.id ?? '').trim();
+  const name = String(raw.name ?? '').trim();
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    nameKm: String(raw.nameKm ?? ''),
+    description: String(raw.description ?? ''),
+    descriptionKm: String(raw.descriptionKm ?? ''),
+    image: String(raw.image ?? ''),
+    icon: String(raw.icon ?? ''),
+    sortOrder: Number(raw.sortOrder ?? 0),
+  };
+}
+
+let catalogRequest: Promise<void> | null = null;
 
 function optionsKey(itemId: string, options: CustomizationOptions) {
   return JSON.stringify({
@@ -40,6 +145,11 @@ export type AdminTab = 'overview' | 'products' | 'orders';
 
 interface StoreState {
   products: Product[];
+  categories: CatalogCategory[];
+  settings: CatalogSettings | null;
+  catalogLoading: boolean;
+  catalogLoaded: boolean;
+  catalogError: string;
   cart: CartItem[];
   favorites: string[];
   orders: Order[];
@@ -69,8 +179,12 @@ interface StoreState {
   requireCartAuth: (pending: { item: MenuItem; options: CustomizationOptions; quantity: number; mode: 'add' | 'edit'; editingLineId?: string | null }) => boolean;
   resumePendingCartItem: () => { resumed: boolean; itemName?: string };
 
+  // catalog
+  loadCatalog: (silent?: boolean) => Promise<void>;
+  syncMyOrders: () => Promise<void>;
+
   // promo
-  applyPromo: (code: string) => { ok: boolean; message: string };
+  applyPromo: (code: string) => Promise<{ ok: boolean; message: string }>;
   removePromo: () => void;
 
   // favorites
@@ -108,6 +222,11 @@ export const useStore = create<StoreState>()(
   persist(
     (set, get) => ({
       products: SEED_PRODUCTS,
+      categories: [],
+      settings: null,
+      catalogLoading: false,
+      catalogLoaded: false,
+      catalogError: '',
       cart: [],
       favorites: [],
       orders: [],
@@ -317,16 +436,62 @@ export const useStore = create<StoreState>()(
         return { resumed: true, itemName: product.name };
       },
 
-      applyPromo: (code) => {
-        const normalized = code.trim().toUpperCase();
-        const promo = PROMO_CODES.find((p) => p.code === normalized);
-        if (!promo) return { ok: false, message: 'That code is not valid. Try FIRST10 or COFFEE5.' };
-        const subtotal = get().cart.reduce((s, c) => s + c.unitPrice * c.quantity, 0);
-        if (promo.minSubtotal && subtotal < promo.minSubtotal) {
-          return { ok: false, message: `This code requires a subtotal of $${promo.minSubtotal.toFixed(2)} or more.` };
+      loadCatalog: async (silent = false) => {
+        if (catalogRequest) return catalogRequest;
+        if (!silent) set({ catalogLoading: true, catalogError: '' });
+        catalogRequest = (async () => {
+          try {
+            const data = await api.getCatalog();
+            const products = (Array.isArray(data.products) ? data.products : []).map(normalizeProduct);
+            const categories = (Array.isArray(data.categories) ? data.categories : [])
+              .map(normalizeCategory)
+              .filter((category): category is CatalogCategory => category !== null);
+            set({ products, categories, settings: normalizeSettings(data.settings), catalogLoaded: true, catalogLoading: false, catalogError: '' });
+          } catch (error) {
+            set({
+              catalogLoading: false,
+              catalogError: error instanceof Error ? error.message : 'Unable to refresh the menu.',
+            });
+          } finally {
+            catalogRequest = null;
+          }
+        })();
+        await catalogRequest;
+      },
+
+      syncMyOrders: async () => {
+        if (!useAuthStore.getState().user) return;
+        try {
+          const data = await api.getMyOrders();
+          const list = (Array.isArray(data.orders) ? data.orders : [])
+            .map(normalizeApiOrder)
+            .filter((order) => order.id)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+          set({ orders: list, payments: list.map(paymentFromOrder) });
+        } catch {
+          // Keep local orders when the API is unreachable.
         }
-        set({ appliedPromo: promo });
-        return { ok: true, message: `Promo applied: ${promo.label}.` };
+      },
+
+      applyPromo: async (code) => {
+        const normalized = code.trim().toUpperCase();
+        if (!normalized) return { ok: false, message: 'Enter a promo code.' };
+        const subtotal = get().cart.reduce((s, c) => s + c.unitPrice * c.quantity, 0);
+        try {
+          const res = await api.validatePromo(normalized, subtotal);
+          if (!res.promo) return { ok: false, message: 'That promo code is not valid.' };
+          const promo: PromoCode = {
+            code: res.promo.code,
+            type: res.promo.type === 'percent' ? 'percent' : 'flat',
+            value: Number(res.promo.value ?? 0),
+            minSubtotal: res.promo.minOrderAmount ? Number(res.promo.minOrderAmount) : undefined,
+            label: res.promo.label || res.promo.code,
+          };
+          set({ appliedPromo: promo });
+          return { ok: true, message: `Promo applied: ${promo.label}.` };
+        } catch (error) {
+          return { ok: false, message: error instanceof Error ? error.message : 'Could not validate that promo code.' };
+        }
       },
 
       removePromo: () => set({ appliedPromo: null }),
@@ -344,15 +509,15 @@ export const useStore = create<StoreState>()(
 
       placeOrder: (order, payment) => {
         set({
-          orders: [order, ...get().orders],
-          payments: [payment, ...get().payments],
+          orders: [order, ...get().orders.filter((existing) => existing.id !== order.id)],
+          payments: [payment, ...get().payments.filter((existing) => existing.paymentId !== payment.paymentId)],
           cart: [],
           appliedPromo: null,
         });
       },
 
       advanceOrderStatus: (orderId) => {
-        const stages: OrderStatus[] = ['Order Received', 'Brewing / Preparing', 'Ready for Pickup', 'Completed'];
+        const stages: OrderStatus[] = ['New Order', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Completed'];
         set({
           orders: get().orders.map((o) => {
             if (o.id !== orderId) return o;
@@ -441,6 +606,7 @@ export const useStore = create<StoreState>()(
       name: 'roast-ritual-store-v2',
       partialize: (state) => ({
         products: state.products,
+        categories: state.categories,
         cart: state.cart,
         favorites: state.favorites,
         orders: state.orders,

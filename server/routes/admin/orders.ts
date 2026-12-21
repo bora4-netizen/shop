@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { logActivity } from '../../activity';
 import { now } from '../../db';
 import { HttpError, asyncRoute, parseBody, type AppRequest } from '../../http';
-import { serializeCustomer, serializeOrder } from '../../serialize';
+import { newId } from '../../security';
+import { parseJson, serializeCustomer, serializeOrder } from '../../serialize';
 
 const NEXT_STATUS: Record<string, string[]> = {
   'New Order': ['Confirmed', 'Cancelled'],
@@ -69,6 +70,38 @@ export function adminOrdersRouter(): Router {
     db.transaction(() => {
       db.prepare('UPDATE orders SET status = ?, updated_at = ?, completed_at = ? WHERE id = ?')
         .run(input.status, timestamp, input.status === 'Completed' ? timestamp : order.completed_at, order.id);
+      if (input.status === 'Cancelled') {
+        const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(order.id) as Record<string, any>[];
+        const adjust = db.prepare(`
+          INSERT INTO inventory_adjustments (id, product_id, variant_id, delta, previous_qty, new_qty, reason, actor_id, actor_name, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const item of items) {
+          if (!item.product_id) continue;
+          const product = db.prepare('SELECT id, stock_qty FROM products WHERE id = ?').get(item.product_id) as Record<string, any> | undefined;
+          if (!product) continue;
+          const qty = Number(item.quantity);
+          const options = parseJson<Record<string, any>>(item.options, {});
+          const variantName = typeof options.size === 'string' ? options.size : null;
+          const variant = variantName
+            ? db.prepare('SELECT id, stock_qty FROM product_variants WHERE product_id = ? AND name = ?').get(product.id, variantName) as Record<string, any> | undefined
+            : undefined;
+          const productPrev = Number(product.stock_qty);
+          const productNext = productPrev + qty;
+          db.prepare('UPDATE products SET stock_qty = ?, is_available = CASE WHEN ? > 0 THEN 1 ELSE is_available END, updated_at = ? WHERE id = ?')
+            .run(productNext, productNext, timestamp, product.id);
+          adjust.run(newId('inv'), product.id, null, qty, productPrev, productNext, `Order ${order.code} cancelled`, request.user!.id, request.user!.name, timestamp);
+          if (variant) {
+            const variantPrev = Number(variant.stock_qty);
+            const variantNext = variantPrev + qty;
+            db.prepare('UPDATE product_variants SET stock_qty = ? WHERE id = ?').run(variantNext, variant.id);
+            adjust.run(newId('inv'), product.id, variant.id, qty, variantPrev, variantNext, `Order ${order.code} cancelled`, request.user!.id, request.user!.name, timestamp);
+          }
+        }
+        if (order.promo_id) {
+          db.prepare('UPDATE promo_codes SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id = ?').run(order.promo_id);
+        }
+      }
       db.prepare(`
         INSERT INTO order_events (id, order_id, from_status, to_status, actor_id, actor_name, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)

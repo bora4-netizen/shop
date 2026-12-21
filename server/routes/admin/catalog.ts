@@ -18,11 +18,33 @@ const variantSchema = z.object({
   stockQty: z.number().int().min(0),
 });
 
-const productSchema = z.object({
+const tastingNotesField = z.preprocess((value) => {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean).join(', ');
+  if (typeof value === 'string') return value.trim();
+  return value;
+}, z.string().max(500));
+
+const stringListField = (maxItems: number, maxLen: number) =>
+  z.preprocess((value) => {
+    if (typeof value === 'string') return value.split(',').map((s) => s.trim()).filter(Boolean);
+    if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+    return value;
+  }, z.array(z.string().max(maxLen)).max(maxItems));
+
+const tagField = z.preprocess((value) => {
+  if (typeof value === 'string') return value.split(',').map((s) => s.trim()).filter(Boolean);
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  return value;
+}, z.array(z.enum(['Best Seller', 'Vegan', 'Dairy-Free', 'Gluten-Free', 'Iced', 'Hot'])));
+
+const productBaseSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  nameKm: z.string().trim().max(120).default(''),
   description: z.string().max(2000).default(''),
+  descriptionKm: z.string().max(2000).default(''),
   categoryId: z.string().min(1),
-  tastingNotes: z.string().max(500).default(''),
+  tastingNotes: tastingNotesField.default(''),
+  tastingNotesKm: tastingNotesField.default(''),
   image: imageSchema.default(''),
   isDrink: z.boolean().default(true),
   customizable: z.boolean().default(true),
@@ -30,22 +52,69 @@ const productSchema = z.object({
   defaultTemp: z.enum(['Hot', 'Iced']).default('Hot'),
   caffeineLevel: z.enum(['None', 'Low', 'Medium', 'High']).default('Medium'),
   caffeineMg: z.number().int().min(0).max(1000).default(0),
-  allergens: z.array(z.string().max(60)).max(20).default([]),
-  tags: z.array(z.enum(['Best Seller', 'Vegan', 'Dairy-Free', 'Gluten-Free', 'Iced', 'Hot'])).default([]),
+  allergens: stringListField(20, 60).default([]),
+  tags: tagField.default([]),
   popularity: z.number().int().min(1).max(100).default(70),
   isAvailable: z.boolean().default(true),
-  regularPrice: z.number().min(0).max(10000),
+  price: z.number().min(0).max(10000).optional(),
+  regularPrice: z.number().min(0).max(10000).optional(),
   salePrice: z.number().min(0).max(10000).nullable().optional(),
   stockQty: z.number().int().min(0).default(0),
   lowStockThreshold: z.number().int().min(0).default(5),
   variants: z.array(variantSchema).max(3).default([]),
 });
 
+const productCreateSchema = productBaseSchema.superRefine((value, ctx) => {
+  if (value.price == null && value.regularPrice == null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['price'], message: 'Price is required.' });
+  }
+});
+
+const productPatchSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  nameKm: z.string().trim().max(120).optional(),
+  description: z.string().max(2000).optional(),
+  descriptionKm: z.string().max(2000).optional(),
+  categoryId: z.string().min(1).optional(),
+  tastingNotes: tastingNotesField.optional(),
+  tastingNotesKm: tastingNotesField.optional(),
+  image: imageSchema.optional(),
+  isDrink: z.boolean().optional(),
+  customizable: z.boolean().optional(),
+  temperatures: z.array(z.enum(['Hot', 'Iced'])).optional(),
+  defaultTemp: z.enum(['Hot', 'Iced']).optional(),
+  caffeineLevel: z.enum(['None', 'Low', 'Medium', 'High']).optional(),
+  caffeineMg: z.number().int().min(0).max(1000).optional(),
+  allergens: stringListField(20, 60).optional(),
+  tags: tagField.optional(),
+  popularity: z.number().int().min(1).max(100).optional(),
+  isAvailable: z.boolean().optional(),
+  price: z.number().min(0).max(10000).optional(),
+  regularPrice: z.number().min(0).max(10000).optional(),
+  salePrice: z.number().min(0).max(10000).nullable().optional(),
+  stockQty: z.number().int().min(0).optional(),
+  lowStockThreshold: z.number().int().min(0).optional(),
+  variants: z.array(variantSchema).max(3).optional(),
+});
+
 const categorySchema = z.object({
   name: z.string().trim().min(1).max(80),
+  nameKm: z.string().trim().max(80).default(''),
   description: z.string().max(1000).default(''),
+  descriptionKm: z.string().max(1000).default(''),
   image: imageSchema.default(''),
+  icon: z.string().trim().max(40).default(''),
   sortOrder: z.number().int().min(0).default(0),
+});
+
+const categoryPatchSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  nameKm: z.string().trim().max(80).optional(),
+  description: z.string().max(1000).optional(),
+  descriptionKm: z.string().max(1000).optional(),
+  image: imageSchema.optional(),
+  icon: z.string().trim().max(40).optional(),
+  sortOrder: z.number().int().min(0).optional(),
 });
 
 const promoSchema = z.object({
@@ -57,6 +126,18 @@ const promoSchema = z.object({
   expiresAt: z.string().max(30).nullable().optional(),
   label: z.string().trim().max(120).default(''),
   active: z.boolean().default(true),
+  usageLimit: z.number().int().min(0).nullable().optional(),
+});
+
+const promoPatchSchema = z.object({
+  code: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  type: z.enum(['percent', 'fixed']).optional(),
+  value: z.number().positive().optional(),
+  minOrderAmount: z.number().min(0).optional(),
+  startsAt: z.string().max(30).nullable().optional(),
+  expiresAt: z.string().max(30).nullable().optional(),
+  label: z.string().trim().max(120).optional(),
+  active: z.boolean().optional(),
   usageLimit: z.number().int().min(0).nullable().optional(),
 });
 
@@ -76,6 +157,18 @@ function writeVariants(db: AppRequest['db'], productId: string, variants: z.infe
   }
 }
 
+function defaultVariants(isDrink: boolean, stockQty: number): z.infer<typeof variantSchema>[] {
+  return [
+    { name: 'Small', priceDelta: 0, stockQty },
+    { name: 'Medium', priceDelta: isDrink ? 0.75 : 0, stockQty },
+    { name: 'Large', priceDelta: isDrink ? 1.25 : 0, stockQty },
+  ];
+}
+
+function syncVariantStock(db: AppRequest['db'], productId: string, stockQty: number): void {
+  db.prepare('UPDATE product_variants SET stock_qty = ? WHERE product_id = ?').run(stockQty, productId);
+}
+
 export function adminCatalogRouter(): Router {
   const router = Router();
 
@@ -86,7 +179,7 @@ export function adminCatalogRouter(): Router {
   }));
 
   router.post('/products', asyncRoute((req, res) => {
-    const input = parseBody(productSchema, req.body);
+    const input = parseBody(productCreateSchema, req.body);
     const request = req as AppRequest;
     const db = request.db;
     requireRow(db.prepare('SELECT id FROM categories WHERE id = ?').get(input.categoryId) as Record<string, any> | undefined, 'Category not found.');
@@ -94,14 +187,15 @@ export function adminCatalogRouter(): Router {
     if (duplicate) throw new HttpError(409, 'A product with that name already exists.');
     const id = newId('prd');
     const timestamp = now();
+    const regularPrice = input.price ?? input.regularPrice!;
     db.transaction(() => {
       db.prepare(`
         INSERT INTO products (
-          id, category_id, name, description, tasting_notes, image, is_drink, customizable,
+          id, category_id, name, name_km, description, description_km, tasting_notes, tasting_notes_km, image, is_drink, customizable,
           temperatures, default_temp, caffeine_level, caffeine_mg, allergens, tags, popularity,
           is_available, regular_price, sale_price, stock_qty, low_stock_threshold, created_at, updated_at
         ) VALUES (
-          @id, @categoryId, @name, @description, @tastingNotes, @image, @isDrink, @customizable,
+          @id, @categoryId, @name, @nameKm, @description, @descriptionKm, @tastingNotes, @tastingNotesKm, @image, @isDrink, @customizable,
           @temperatures, @defaultTemp, @caffeineLevel, @caffeineMg, @allergens, @tags, @popularity,
           @isAvailable, @regularPrice, @salePrice, @stockQty, @lowStockThreshold, @createdAt, @updatedAt
         )
@@ -109,8 +203,11 @@ export function adminCatalogRouter(): Router {
         id,
         categoryId: input.categoryId,
         name: input.name,
+        nameKm: input.nameKm,
         description: input.description,
+        descriptionKm: input.descriptionKm,
         tastingNotes: input.tastingNotes,
+        tastingNotesKm: input.tastingNotesKm,
         image: input.image,
         isDrink: input.isDrink ? 1 : 0,
         customizable: input.customizable ? 1 : 0,
@@ -122,14 +219,14 @@ export function adminCatalogRouter(): Router {
         tags: JSON.stringify(input.tags),
         popularity: input.popularity,
         isAvailable: input.isAvailable ? 1 : 0,
-        regularPrice: input.regularPrice,
+        regularPrice,
         salePrice: input.salePrice ?? null,
         stockQty: input.stockQty,
         lowStockThreshold: input.lowStockThreshold,
         createdAt: timestamp,
         updatedAt: timestamp,
       });
-      writeVariants(db, id, input.variants);
+      writeVariants(db, id, input.variants.length ? input.variants : defaultVariants(input.isDrink, input.stockQty));
       if (input.stockQty > 0) checkLowStock(db, id);
     })();
     const row = db.prepare('SELECT * FROM products WHERE id = ?').get(id) as Record<string, any>;
@@ -138,36 +235,46 @@ export function adminCatalogRouter(): Router {
   }));
 
   router.patch('/products/:id', asyncRoute((req, res) => {
-    const input = parseBody(productSchema.partial(), req.body);
+    const input = parseBody(productPatchSchema, req.body);
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const has = (k: string) => Object.prototype.hasOwnProperty.call(body, k);
     const request = req as AppRequest;
     const db = request.db;
     const existing = requireRow(db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) as Record<string, any> | undefined, 'Product not found.');
-    if (input.categoryId) requireRow(db.prepare('SELECT id FROM categories WHERE id = ?').get(input.categoryId) as Record<string, any> | undefined, 'Category not found.');
+    if (has('categoryId') && input.categoryId) requireRow(db.prepare('SELECT id FROM categories WHERE id = ?').get(input.categoryId) as Record<string, any> | undefined, 'Category not found.');
+    if (has('name') && input.name && input.name.toLowerCase() !== String(existing.name).toLowerCase()) {
+      const duplicate = db.prepare('SELECT id FROM products WHERE name = ? COLLATE NOCASE AND id <> ?').get(input.name, existing.id);
+      if (duplicate) throw new HttpError(409, 'A product with that name already exists.');
+    }
     const next = {
-      categoryId: input.categoryId ?? existing.category_id,
-      name: input.name ?? existing.name,
-      description: input.description ?? existing.description,
-      tastingNotes: input.tastingNotes ?? existing.tasting_notes,
-      image: input.image ?? existing.image,
-      isDrink: input.isDrink ?? Boolean(existing.is_drink),
-      customizable: input.customizable ?? Boolean(existing.customizable),
-      temperatures: input.temperatures ?? JSON.parse(existing.temperatures || '[]'),
-      defaultTemp: input.defaultTemp ?? existing.default_temp,
-      caffeineLevel: input.caffeineLevel ?? existing.caffeine_level,
-      caffeineMg: input.caffeineMg ?? existing.caffeine_mg,
-      allergens: input.allergens ?? JSON.parse(existing.allergens || '[]'),
-      tags: input.tags ?? JSON.parse(existing.tags || '[]'),
-      popularity: input.popularity ?? existing.popularity,
-      isAvailable: input.isAvailable ?? Boolean(existing.is_available),
-      regularPrice: input.regularPrice ?? existing.regular_price,
-      salePrice: input.salePrice === undefined ? existing.sale_price : input.salePrice,
-      stockQty: input.stockQty ?? existing.stock_qty,
-      lowStockThreshold: input.lowStockThreshold ?? existing.low_stock_threshold,
+      categoryId: has('categoryId') ? (input.categoryId ?? existing.category_id) : existing.category_id,
+      name: has('name') ? (input.name ?? existing.name) : existing.name,
+      nameKm: has('nameKm') ? (input.nameKm ?? existing.name_km ?? '') : (existing.name_km ?? ''),
+      description: has('description') ? (input.description ?? existing.description) : existing.description,
+      descriptionKm: has('descriptionKm') ? (input.descriptionKm ?? existing.description_km ?? '') : (existing.description_km ?? ''),
+      tastingNotes: has('tastingNotes') ? (input.tastingNotes ?? existing.tasting_notes) : existing.tasting_notes,
+      tastingNotesKm: has('tastingNotesKm') ? (input.tastingNotesKm ?? existing.tasting_notes_km ?? '') : (existing.tasting_notes_km ?? ''),
+      image: has('image') ? (input.image ?? existing.image) : existing.image,
+      isDrink: has('isDrink') ? (input.isDrink ?? Boolean(existing.is_drink)) : Boolean(existing.is_drink),
+      customizable: has('customizable') ? (input.customizable ?? Boolean(existing.customizable)) : Boolean(existing.customizable),
+      temperatures: has('temperatures') ? (input.temperatures ?? JSON.parse(existing.temperatures || '[]')) : JSON.parse(existing.temperatures || '[]'),
+      defaultTemp: has('defaultTemp') ? (input.defaultTemp ?? existing.default_temp) : existing.default_temp,
+      caffeineLevel: has('caffeineLevel') ? (input.caffeineLevel ?? existing.caffeine_level) : existing.caffeine_level,
+      caffeineMg: has('caffeineMg') ? (input.caffeineMg ?? existing.caffeine_mg) : existing.caffeine_mg,
+      allergens: has('allergens') ? (input.allergens ?? JSON.parse(existing.allergens || '[]')) : JSON.parse(existing.allergens || '[]'),
+      tags: has('tags') ? (input.tags ?? JSON.parse(existing.tags || '[]')) : JSON.parse(existing.tags || '[]'),
+      popularity: has('popularity') ? (input.popularity ?? existing.popularity) : existing.popularity,
+      isAvailable: has('isAvailable') ? (input.isAvailable ?? Boolean(existing.is_available)) : Boolean(existing.is_available),
+      regularPrice: (has('price') ? input.price : undefined) ?? (has('regularPrice') ? input.regularPrice : undefined) ?? existing.regular_price,
+      salePrice: has('salePrice') ? (input.salePrice ?? null) : existing.sale_price,
+      stockQty: has('stockQty') ? (input.stockQty ?? existing.stock_qty) : existing.stock_qty,
+      lowStockThreshold: has('lowStockThreshold') ? (input.lowStockThreshold ?? existing.low_stock_threshold) : existing.low_stock_threshold,
     };
     db.transaction(() => {
       db.prepare(`
         UPDATE products SET
-          category_id = @categoryId, name = @name, description = @description, tasting_notes = @tastingNotes,
+          category_id = @categoryId, name = @name, name_km = @nameKm, description = @description, description_km = @descriptionKm,
+          tasting_notes = @tastingNotes, tasting_notes_km = @tastingNotesKm,
           image = @image, is_drink = @isDrink, customizable = @customizable, temperatures = @temperatures,
           default_temp = @defaultTemp, caffeine_level = @caffeineLevel, caffeine_mg = @caffeineMg,
           allergens = @allergens, tags = @tags, popularity = @popularity, is_available = @isAvailable,
@@ -176,6 +283,9 @@ export function adminCatalogRouter(): Router {
         WHERE id = @id
       `).run({ ...next, id: existing.id, isDrink: next.isDrink ? 1 : 0, customizable: next.customizable ? 1 : 0, isAvailable: next.isAvailable ? 1 : 0, temperatures: JSON.stringify(next.temperatures), allergens: JSON.stringify(next.allergens), tags: JSON.stringify(next.tags), updatedAt: now() });
       if (input.variants) writeVariants(db, existing.id, input.variants);
+      else if (input.stockQty != null && input.stockQty !== existing.stock_qty) {
+        syncVariantStock(db, existing.id, input.stockQty);
+      }
       if (input.stockQty != null && input.stockQty !== existing.stock_qty) {
         db.prepare(`
           INSERT INTO inventory_adjustments (id, product_id, variant_id, delta, previous_qty, new_qty, reason, actor_id, actor_name, created_at)
@@ -222,16 +332,16 @@ export function adminCatalogRouter(): Router {
     const id = newId('cat');
     const timestamp = now();
     db.prepare(`
-      INSERT INTO categories (id, name, description, image, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, input.name, input.description, input.image, input.sortOrder, timestamp, timestamp);
+      INSERT INTO categories (id, name, name_km, description, description_km, image, icon, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, input.name, input.nameKm, input.description, input.descriptionKm, input.image, input.icon, input.sortOrder, timestamp, timestamp);
     const row = db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as Record<string, any>;
     logActivity(db, request, 'category.create', 'category', id, { name: input.name });
     res.status(201).json({ category: serializeCategory(db, row) });
   }));
 
   router.patch('/categories/:id', asyncRoute((req, res) => {
-    const input = parseBody(categorySchema.partial(), req.body);
+    const input = parseBody(categoryPatchSchema, req.body);
     const request = req as AppRequest;
     const db = request.db;
     const existing = requireRow(db.prepare('SELECT * FROM categories WHERE id = ?').get(req.params.id) as Record<string, any> | undefined, 'Category not found.');
@@ -239,11 +349,14 @@ export function adminCatalogRouter(): Router {
       throw new HttpError(409, 'A category with that name already exists.');
     }
     db.prepare(`
-      UPDATE categories SET name = ?, description = ?, image = ?, sort_order = ?, updated_at = ? WHERE id = ?
+      UPDATE categories SET name = ?, name_km = ?, description = ?, description_km = ?, image = ?, icon = ?, sort_order = ?, updated_at = ? WHERE id = ?
     `).run(
       input.name ?? existing.name,
+      input.nameKm ?? existing.name_km ?? '',
       input.description ?? existing.description,
+      input.descriptionKm ?? existing.description_km ?? '',
       input.image ?? existing.image,
+      input.icon ?? existing.icon,
       input.sortOrder ?? existing.sort_order,
       now(),
       existing.id,
@@ -326,6 +439,7 @@ export function adminCatalogRouter(): Router {
       else {
         db.prepare('UPDATE products SET stock_qty = ?, is_available = CASE WHEN ? = 0 THEN 0 ELSE is_available END, updated_at = ? WHERE id = ?')
           .run(nextQty, nextQty, timestamp, product.id);
+        syncVariantStock(db, product.id, nextQty);
       }
       db.prepare(`
         INSERT INTO inventory_adjustments (id, product_id, variant_id, delta, previous_qty, new_qty, reason, actor_id, actor_name, created_at)
@@ -361,7 +475,7 @@ export function adminCatalogRouter(): Router {
   }));
 
   router.patch('/promotions/:id', asyncRoute((req, res) => {
-    const input = parseBody(promoSchema.partial(), req.body);
+    const input = parseBody(promoPatchSchema, req.body);
     const request = req as AppRequest;
     const db = request.db;
     const existing = requireRow(db.prepare('SELECT * FROM promo_codes WHERE id = ?').get(req.params.id) as Record<string, any> | undefined, 'Promotion not found.');
@@ -399,70 +513,31 @@ export function adminCatalogRouter(): Router {
     res.json({ settings: serializeSettings(row) });
   }));
 
-  router.get('/overview', asyncRoute((req, res) => {
-    const db = (req as AppRequest).db;
-
-    const kpis = db.prepare(`
-      SELECT
-        (SELECT COUNT(*) FROM orders WHERE status = 'completed') AS total_orders,
-        (SELECT COUNT(*) FROM users WHERE role = 'admin') AS total_admins,
-        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS total_customers,
-        (SELECT COUNT(*) FROM products WHERE stock_qty <= low_stock_threshold) AS low_stock_count
-    `).get() as Record<string, any>;
-
-    const revenueSeries = db.prepare(`
-      SELECT DATE(created_at) AS day, SUM(total) AS revenue
-      FROM orders
-      WHERE status = 'completed'
-      GROUP BY DAY(created_at)
-      ORDER BY day DESC
-      LIMIT 30
-    `).all() as { day: string; revenue: number }[];
-
-    const recentOrders = db.prepare(`
-      SELECT id, code, customer_name, total, payment_status, status, created_at
-      FROM orders
-      WHERE status = 'completed'
-      ORDER BY created_at DESC
-      LIMIT 10
-    `).all() as Record<string, any>[];
-
-    const lowStockItems = db.prepare(`
-      SELECT p.id, p.name, p.stock_qty, p.low_stock_threshold, c.name AS category
-      FROM products p JOIN categories c ON c.id = p.category_id
-      WHERE p.stock_qty <= p.low_stock_threshold
-      ORDER BY p.stock_qty ASC
-      LIMIT 10
-    `).all() as Record<string, any>[];
-
-    res.json({
-      kpis,
-      revenueSeries,
-      recentOrders,
-      lowStockProducts: lowStockItems,
-    });
-  }));
-
   router.patch('/settings', asyncRoute((req, res) => {
     const input = parseBody(z.object({
       cafeName: z.string().trim().min(2).max(100).optional(),
+      tagline: z.string().trim().max(160).optional(),
       logoUrl: imageSchema.optional(),
-      contactEmail: z.string().trim().email().optional(),
+      contactEmail: z.string().trim().max(160).refine((value) => !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), 'Enter a valid email.').optional(),
       contactPhone: z.string().trim().max(40).optional(),
       address: z.string().trim().max(300).optional(),
       currency: z.string().trim().min(3).max(5).optional(),
       taxRate: z.number().min(0).max(1).optional(),
       orderRules: z.string().max(1000).optional(),
       lowStockThreshold: z.number().int().min(0).max(100).optional(),
+      maintenanceMode: z.boolean().optional(),
+      maintenanceMessage: z.string().trim().max(300).optional(),
     }), req.body);
     const request = req as AppRequest;
     const db = request.db;
     const current = db.prepare('SELECT * FROM settings WHERE id = 1').get() as Record<string, any>;
     db.prepare(`
-      UPDATE settings SET cafe_name = ?, logo_url = ?, contact_email = ?, contact_phone = ?, address = ?,
-        currency = ?, tax_rate = ?, order_rules = ?, low_stock_threshold = ?, updated_at = ? WHERE id = 1
+      UPDATE settings SET cafe_name = ?, tagline = ?, logo_url = ?, contact_email = ?, contact_phone = ?, address = ?,
+        currency = ?, tax_rate = ?, order_rules = ?, low_stock_threshold = ?,
+        maintenance_mode = ?, maintenance_message = ?, updated_at = ? WHERE id = 1
     `).run(
       input.cafeName ?? current.cafe_name,
+      input.tagline ?? current.tagline ?? '',
       input.logoUrl ?? current.logo_url,
       input.contactEmail ?? current.contact_email,
       input.contactPhone ?? current.contact_phone,
@@ -471,10 +546,14 @@ export function adminCatalogRouter(): Router {
       input.taxRate ?? current.tax_rate,
       input.orderRules ?? current.order_rules,
       input.lowStockThreshold ?? current.low_stock_threshold,
+      input.maintenanceMode === undefined ? current.maintenance_mode : input.maintenanceMode ? 1 : 0,
+      input.maintenanceMessage ?? current.maintenance_message,
       now(),
     );
     const row = db.prepare('SELECT * FROM settings WHERE id = 1').get() as Record<string, any>;
-    logActivity(db, request, 'settings.update', 'settings', '1', {});
+    logActivity(db, request, 'settings.update', 'settings', '1', {
+      maintenanceMode: Boolean(row.maintenance_mode),
+    });
     res.json({ settings: serializeSettings(row) });
   }));
 

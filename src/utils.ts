@@ -1,4 +1,123 @@
 import type { CartItem, CustomizationOptions, MenuItem } from './types';
+import i18n from './i18n';
+
+function tr(key: string, options?: Record<string, unknown>): string {
+  return options ? String(i18n.t(key, options)) : String(i18n.t(key));
+}
+
+export function currentLanguage(): 'en' | 'km' {
+  const lng = i18n.resolvedLanguage || i18n.language;
+  return lng?.startsWith('km') ? 'km' : 'en';
+}
+
+export function currentLocale(): string {
+  return currentLanguage() === 'km' ? 'km-KH' : 'en-US';
+}
+
+export function localizedText(km: string | undefined | null, en: string): string {
+  return currentLanguage() === 'km' && km && km.trim() ? km.trim() : en;
+}
+
+export function productName(item: Pick<MenuItem, 'name' | 'nameKm'>): string {
+  return localizedText(item.nameKm, item.name);
+}
+
+export function productDescription(item: Pick<MenuItem, 'description' | 'descriptionKm'>): string {
+  return localizedText(item.descriptionKm, item.description);
+}
+
+export function productTastingNotes(item: Pick<MenuItem, 'tastingNotes' | 'tastingNotesKm'>): string {
+  return localizedText(item.tastingNotesKm, item.tastingNotes);
+}
+
+export function productCategory(item: Pick<MenuItem, 'category' | 'categoryNameKm'>): string {
+  return localizedText(item.categoryNameKm, item.category);
+}
+
+export function categoryName(category: { name: string; nameKm?: string }): string {
+  return localizedText(category.nameKm, category.name);
+}
+
+const OPTION_KEYS: Record<string, Record<string, string>> = {
+  size: { Small: 'option_small', Medium: 'option_medium', Large: 'option_large' },
+  temperature: { Hot: 'option_hot', Iced: 'option_iced' },
+  milk: { Whole: 'option_milk_whole', Skim: 'option_milk_skim', Oat: 'option_milk_oat', Almond: 'option_milk_almond', Soy: 'option_milk_soy' },
+  caffeine: { None: 'caffeine_none', Low: 'caffeine_low', Medium: 'caffeine_medium', High: 'caffeine_high' },
+  addon: {
+    'Extra Espresso Shot': 'addon_extra_espresso_shot',
+    'Vanilla Syrup': 'addon_vanilla_syrup',
+    'Caramel Drizzle': 'addon_caramel_drizzle',
+    'Whipped Cream': 'addon_whipped_cream',
+  },
+};
+
+const ALLERGEN_KEYS: Record<string, string> = {
+  Milk: 'allergen_milk',
+  Oats: 'allergen_oats',
+  Wheat: 'allergen_wheat',
+  Eggs: 'allergen_eggs',
+  Butter: 'allergen_butter',
+  'Tree Nuts': 'allergen_tree_nuts',
+};
+
+const TAG_KEYS: Record<string, string> = {
+  'Best Seller': 'tag_best_seller',
+  Vegan: 'tag_vegan',
+  'Dairy-Free': 'tag_dairy_free',
+  'Gluten-Free': 'tag_gluten_free',
+  Iced: 'tag_iced',
+  Hot: 'tag_hot',
+};
+
+const ORDER_STATUS_KEYS: Record<string, string> = {
+  'New Order': 'order_status_new',
+  Confirmed: 'order_status_confirmed',
+  Preparing: 'order_status_preparing',
+  'Ready for Pickup': 'order_status_ready',
+  Completed: 'order_status_completed',
+  Cancelled: 'order_status_cancelled',
+};
+
+export function optionLabel(group: 'size' | 'temperature' | 'milk' | 'caffeine' | 'addon', value: string): string {
+  const key = OPTION_KEYS[group]?.[value];
+  return key ? tr(key) : value;
+}
+
+export function sweetnessLabel(value: string): string {
+  return value === '0%' ? tr('option_unsweetened') : value;
+}
+
+export function tagLabel(tag: string): string {
+  const key = TAG_KEYS[tag];
+  return key ? tr(key) : tag;
+}
+
+export function allergenLabel(allergen: string): string {
+  const key = ALLERGEN_KEYS[allergen];
+  return key ? tr(key) : allergen;
+}
+
+export function orderStatusLabel(status: string): string {
+  const key = ORDER_STATUS_KEYS[status];
+  return key ? tr(key) : status;
+}
+
+export function paymentMethodLabel(method: string): string {
+  if (method === 'QR') return tr('payment_qr');
+  if (method === 'Card') return tr('payment_card');
+  return tr('payment_counter');
+}
+
+export function paymentStatusLabel(status: string): string {
+  if (status === 'Paid') return tr('payment_paid');
+  if (status === 'Pending') return tr('payment_pending');
+  return tr('payment_failed');
+}
+
+export function orderTypeLabel(type: string): string {
+  return type === 'Dine-In' ? tr('order_type_dine_in') : tr('order_type_pickup');
+}
+
 
 export const TAX_RATE = 0.1;
 
@@ -37,8 +156,17 @@ export function calcUnitPrice(item: Pick<MenuItem, 'price' | 'isDrink' | 'custom
   return Math.round(total * 100) / 100;
 }
 
-export function formatPrice(n: number): string {
-  return `$${n.toFixed(2)}`;
+export function formatPrice(n: number, currency = 'USD'): string {
+  try {
+    return new Intl.NumberFormat(currentLocale(), {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `$${n.toFixed(2)}`;
+  }
 }
 
 export function cartCount(items: CartItem[]): number {
@@ -105,13 +233,13 @@ export function getPickupSlots(): string[] {
 }
 
 export function formatTime(d: Date): string {
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function formatDate(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) +
-    ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric', year: 'numeric' }) +
+    ' · ' + d.toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 export interface OpenStatus {
@@ -133,11 +261,11 @@ export function getOpenStatus(now: Date = new Date()): OpenStatus {
   const closeLabel = isWeekend ? '6:00 PM' : '7:00 PM';
 
   if (isOpen) {
-    return { isOpen: true, label: 'Open Now', detail: `Closes at ${closeLabel}` };
+    return { isOpen: true, label: tr('status_open_now'), detail: tr('status_closes_at', { time: closeLabel }) };
   }
   // before open today
   if (hour < openHour) {
-    return { isOpen: false, label: 'Closed', detail: `Opens at ${openLabel}` };
+    return { isOpen: false, label: tr('status_closed'), detail: tr('status_opens_at', { time: openLabel }) };
   }
   // after close - next day
   const tomorrow = new Date(now);
@@ -145,7 +273,7 @@ export function getOpenStatus(now: Date = new Date()): OpenStatus {
   const tDay = tomorrow.getDay();
   const tWeekend = tDay === 0 || tDay === 6;
   const nextOpen = tWeekend ? '8:00 AM' : '7:00 AM';
-  return { isOpen: false, label: 'Closed', detail: `Opens at ${nextOpen} tomorrow` };
+  return { isOpen: false, label: tr('status_closed'), detail: tr('status_opens_tomorrow', { time: nextOpen }) };
 }
 
 export function defaultOptionsFor(item: MenuItem): CustomizationOptions {
@@ -162,12 +290,12 @@ export function defaultOptionsFor(item: MenuItem): CustomizationOptions {
 export function describeOptions(item: CartItem): string[] {
   const parts: string[] = [];
   if (item.isDrink) {
-    parts.push(item.options.size);
-    parts.push(item.options.temperature);
-    parts.push(`${item.options.milk} milk`);
-    if (item.options.sweetness !== '50%') parts.push(`${item.options.sweetness} sweet`);
-    if (item.options.addons.length) parts.push(...item.options.addons);
+    parts.push(optionLabel('size', item.options.size));
+    parts.push(optionLabel('temperature', item.options.temperature));
+    parts.push(`${optionLabel('milk', item.options.milk)} ${tr('option_milk_suffix')}`.trim());
+    if (item.options.sweetness !== '50%') parts.push(tr('option_sweetness_value', { value: sweetnessLabel(item.options.sweetness) }));
+    if (item.options.addons.length) parts.push(...item.options.addons.map((addon) => optionLabel('addon', addon)));
   }
-  if (item.options.specialInstructions.trim()) parts.push(`Note: ${item.options.specialInstructions.trim()}`);
+  if (item.options.specialInstructions.trim()) parts.push(`${tr('option_note')}: ${item.options.specialInstructions.trim()}`);
   return parts;
 }

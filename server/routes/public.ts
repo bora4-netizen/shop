@@ -81,7 +81,7 @@ function findOrCreateCustomer(db: AppRequest['db'], name: string, contact: strin
     ORDER BY CASE WHEN user_id IS NULL THEN 1 ELSE 0 END LIMIT 1
   `).get(email, email, phone, phone, userId, userId) as { id: string } | undefined;
   if (existing) {
-    db.prepare('UPDATE customers SET name = ?, updated_at = ? WHERE id = ?').run(name, now(), existing.id);
+    db.prepare('UPDATE customers SET name = ?, user_id = COALESCE(user_id, ?), updated_at = ? WHERE id = ?').run(name, userId, now(), existing.id);
     return existing.id;
   }
   const id = newId('cus');
@@ -125,7 +125,13 @@ export function publicRouter(): Router {
     if (!Number.isFinite(subtotal) || subtotal < 0) throw new HttpError(400, 'Invalid subtotal.');
     const result = evaluatePromo((req as AppRequest).db, code, subtotal);
     res.json({
-      promo: result ? { code: result.promo.code, label: result.promo.label, type: result.promo.type, value: result.promo.value } : null,
+      promo: result ? {
+        code: result.promo.code,
+        label: result.promo.label,
+        type: result.promo.type,
+        value: result.promo.value,
+        minOrderAmount: result.promo.min_order_amount,
+      } : null,
       discount: result?.discount ?? 0,
     });
   }));
@@ -142,6 +148,9 @@ export function publicRouter(): Router {
     }
 
     const settings = db.prepare('SELECT * FROM settings WHERE id = 1').get() as Record<string, any>;
+    if (settings.maintenance_mode && request.user?.role !== 'admin') {
+      throw new HttpError(503, settings.maintenance_message || 'The store is temporarily closed for maintenance. Please try again later.');
+    }
     const taxRate = settings.tax_rate;
     const pricedItems: {
       productId: string;

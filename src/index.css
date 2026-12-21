@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-cream: #FAF6F0;
   --color-latte: #F0E8DC;
@@ -10,21 +12,78 @@
   --color-caramel-light: #D4895A;
   --color-border: #E0D3C3;
   --color-border-light: #EAE2D6;
+  --font-sans: "DM Sans", "Noto Sans Khmer", system-ui, -apple-system, sans-serif;
+  --font-serif: "Playfair Display", "Noto Serif Khmer", Georgia, serif;
 }
 
-@font-face {
-  font-family: 'Noto Sans Khmer';
-  font-style: normal;
-  font-weight: 400;
-  src: local('Noto Sans Khmer'), local('NotoSansKhmer'), url(https://fonts.googleapis.com/css2?family=Noto+Sans+Ker:ital,wght@0,400;1,400&display=swap) format('truetype');
+html.lang-km,
+html[lang="km"] {
+  line-height: 1.85;
 }
 
-@font-face {
-  font-family: 'Noto Serif Khmer';
-  font-style: normal;
-  font-weight: 400;
-  src: local('Noto Serif Khmer'), local('NotoSerifKhmer'), url(https://fonts.googleapis.com/css2?family=Noto+Serif+Ker:ital,wght@0,400;1,400&display=swap) format('truetype');
+html.lang-km body,
+html[lang="km"] body,
+html.lang-km button,
+html[lang="km"] button,
+html.lang-km input,
+html[lang="km"] input,
+html.lang-km select,
+html[lang="km"] select,
+html.lang-km textarea,
+html[lang="km"] textarea {
+  line-height: 1.85;
 }
 
-/* --font-serif: "Playfair Display", Georgia, serif; */
---font-sans: "Noto Sans Khmer", "DM Sans", system-ui, -apple-system, sans-serif;
+.user-theme {
+  color-scheme: light;
+}
+
+.user-theme.dark {
+  color-scheme: dark;
+  --color-cream: #141110;
+  --color-latte: #241D18;
+  --color-espresso: #F5EEE6;
+  --color-mocha: #CFC0B0;
+  --color-caramel: #D4895A;
+  --color-caramel-dark: #C9723F;
+  --color-caramel-light: #E6A070;
+  --color-border: #3A2F26;
+  --color-border-light: #2A221D;
+}
+
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition-delay: 0s !important;
+}
+
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.theme-icon-in {
+  animation: theme-icon-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: none !important;
+  }
+  .theme-icon-in {
+    animation: none;
+  }
+}

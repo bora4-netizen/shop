@@ -1,4 +1,4 @@
-export type Category = 'All' | 'Espresso' | 'Pour Over' | 'Cold Brew' | 'Matcha & Tea' | 'Pastries';
+export type Category = string;
 
 export type DrinkTemp = 'Hot' | 'Iced';
 export type Milk = 'Whole' | 'Skim' | 'Oat' | 'Almond' | 'Soy';
@@ -9,10 +9,15 @@ export type CaffeineLevel = 'None' | 'Low' | 'Medium' | 'High';
 export interface Product {
   id: string;
   name: string;
+  nameKm?: string;
   description: string;
+  descriptionKm?: string;
   tastingNotes: string;
+  tastingNotesKm?: string;
   price: number; // base price (small / default)
-  category: Exclude<Category, 'All'>;
+  category: string;
+  categoryNameKm?: string;
+  categoryId?: string;
   image: string; // URL or data URL
   isDrink: boolean;
   customizable: boolean; // allow milk/sweetness/add-ons
@@ -62,7 +67,7 @@ export interface PromoCode {
 export type OrderType = 'Pickup' | 'Dine-In';
 export type PaymentMethod = 'QR' | 'Card' | 'Counter';
 export type PaymentStatus = 'Paid' | 'Pending' | 'Failed';
-export type OrderStatus = 'Order Received' | 'Brewing / Preparing' | 'Ready for Pickup' | 'Completed';
+export type OrderStatus = 'New Order' | 'Confirmed' | 'Preparing' | 'Ready for Pickup' | 'Completed' | 'Cancelled';
 
 export interface PaymentRecord {
   paymentId: string;
@@ -88,6 +93,8 @@ export interface Order {
   paymentId: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  paymentLabel?: string;
+  paidAt?: string | null;
   items: CartItem[];
   subtotal: number;
   discount: number;

@@ -6,15 +6,42 @@ import { useAdminResource } from './useAdminResource';
 import { AdminCard, EmptyState, ErrorState, Field, Input, LoadingState, Modal, PrimaryButton, SecondaryButton, SectionTitle, Select, StatusBadge, fmtDate, fmtMoney } from './ui';
 
 const ORDER_STATUSES = ['New Order', 'Confirmed', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'];
-const PAYMENT_STATUSES = ['Paid', 'Pending', 'Failed'];
+const NEXT_STATUS: Record<string, string[]> = {
+  'New Order': ['Confirmed', 'Cancelled'],
+  Confirmed: ['Preparing', 'Cancelled'],
+  Preparing: ['Ready for Pickup', 'Cancelled'],
+  'Ready for Pickup': ['Completed', 'Cancelled'],
+  Completed: [],
+  Cancelled: [],
+};
 
-export function OrdersPanel() {
+function renderItemOptions(options: unknown) {
+  if (!options || typeof options !== 'object') return null;
+  const o = options as ApiRow;
+  const parts: string[] = [];
+  if (o.size) parts.push(String(o.size));
+  if (o.temperature) parts.push(String(o.temperature));
+  if (o.milk) parts.push(String(o.milk));
+  if (o.sweetness) parts.push(`${String(o.sweetness)} sweet`);
+  const addons = Array.isArray(o.addons) ? o.addons.map(String) : [];
+  const note = o.specialInstructions ? String(o.specialInstructions) : '';
+  if (!parts.length && !addons.length && !note) return null;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-[#8A7A6A]">
+      {parts.length > 0 && <div>{parts.join(' · ')}</div>}
+      {addons.length > 0 && <div>Add-ons: {addons.join(', ')}</div>}
+      {note && <div>Note: {note}</div>}
+    </div>
+  );
+}
+
+export function OrdersPanel({ refreshInterval = 0 }: { refreshInterval?: number }) {
   const [status, setStatus] = useState('');
   const [payment, setPayment] = useState('');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const { data, loading, error, refetch } = useAdminResource(`orders:${status}:${payment}:${q}:${from}:${to}`, () => adminApi.orders({ status, payment, q, from, to }));
+  const { data, loading, error, refetch } = useAdminResource(`orders:${status}:${payment}:${q}:${from}:${to}`, () => adminApi.orders({ status, payment, q, from, to }), { refreshInterval });
   const orders = Array.isArray(data?.orders) ? data!.orders as ApiRow[] : [];
 
   const [selected, setSelected] = useState<ApiRow | null>(null);
@@ -61,22 +88,27 @@ export function OrdersPanel() {
   if (error) return <ErrorState message={error} onRetry={() => void refetch()} />;
 
   const items = Array.isArray(selected?.items) ? selected!.items as ApiRow[] : [];
-  const timeline = Array.isArray(selected?.statusHistory) ? selected!.statusHistory as ApiRow[] : Array.isArray(selected?.timeline) ? selected!.timeline as ApiRow[] : [];
+  const timeline = Array.isArray(selected?.timeline) ? selected!.timeline as ApiRow[] : Array.isArray(selected?.statusHistory) ? selected!.statusHistory as ApiRow[] : [];
+  const currentStatus = String(selected?.status ?? 'New Order');
+  const nextStatuses = NEXT_STATUS[currentStatus] ?? [];
+  const nextAdvance = nextStatuses.find((next) => next !== 'Cancelled');
+  const currentPaymentStatus = String(selected?.paymentStatus ?? 'Pending');
+  const paymentPending = currentPaymentStatus === 'Pending';
 
   return (
     <div>
-      <SectionTitle eyebrow="Management" title="Orders" subtitle={`${counts.total} orders · ${counts.pending} active`} />
+      <SectionTitle eyebrow="Management" title="Orders" subtitle={`${counts.total} orders · ${counts.pending} active`} compact />
       <AdminCard>
-        <div className="grid grid-cols-1 gap-3 border-b border-[#EAE1D4] p-4 md:grid-cols-5 dark:border-[#352B24]">
-          <div className="relative md:col-span-2">
+        <div className="grid grid-cols-1 gap-3 border-b border-[#EAE1D4] p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1.8fr)] dark:border-[#352B24]">
+          <div className="relative min-w-0 sm:col-span-2 xl:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A8C7C]" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code, name, contact..." className="pl-9" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code, name, contact..." className="min-w-0 pl-9" />
           </div>
-          <Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{ORDER_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
-          <Select value={payment} onChange={(e) => setPayment(e.target.value)}><option value="">All payments</option>{PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
-          <div className="flex gap-2">
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} className="min-w-0"><option value="">All statuses</option>{ORDER_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
+          <Select value={payment} onChange={(e) => setPayment(e.target.value)} className="min-w-0"><option value="">All payments</option>{['Paid', 'Pending', 'Failed'].map((s) => <option key={s} value={s}>{s}</option>)}</Select>
+          <div className="grid min-w-0 grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-2 xl:col-span-1">
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0" />
+            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0" />
           </div>
         </div>
         {orders.length === 0 ? <EmptyState title="No orders found" subtitle="Try adjusting filters or wait for new orders." /> : (
@@ -136,26 +168,38 @@ export function OrdersPanel() {
                 <p className="text-xs uppercase tracking-[0.12em] text-[#8A7A6A]">Total</p>
                 <p className="mt-2 font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{fmtMoney(selected.total)}</p>
                 <p className="text-xs text-[#8A7A6A]">Subtotal {fmtMoney(selected.subtotal)} · Tax {fmtMoney(selected.tax)}</p>
-                {Number(selected.discountAmount ?? 0) > 0 && <p className="text-xs text-[#6B8F5E]">Discount -{fmtMoney(selected.discountAmount)}</p>}
+                {Number(selected.discount ?? selected.discountAmount ?? 0) > 0 && <p className="text-xs text-[#6B8F5E]">Discount -{fmtMoney(selected.discount ?? selected.discountAmount)}{selected.promoCode ? ` (${String(selected.promoCode)})` : ''}</p>}
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field label="Order status">
                 <div className="space-y-2">
-                  <Select value={String(selected.status ?? 'New Order')} onChange={(e) => void updateStatus(e.target.value)} disabled={savingStatus || detailLoading}>
-                    {ORDER_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <Select value={currentStatus} onChange={(e) => void updateStatus(e.target.value)} disabled={savingStatus || detailLoading || nextStatuses.length === 0}>
+                    {[currentStatus, ...nextStatuses].map((s) => <option key={s} value={s}>{s}</option>)}
                   </Select>
-                  {(() => {
-                    const current = ORDER_STATUSES.indexOf(String(selected.status ?? 'New Order'));
-                    const next = ORDER_STATUSES[current + 1];
-                    return next ? <SecondaryButton disabled={savingStatus || detailLoading} onClick={() => void updateStatus(next)}>{savingStatus ? 'Updating...' : `Advance to ${next}`}</SecondaryButton> : null;
-                  })()}
+                  {nextAdvance ? (
+                    <SecondaryButton disabled={savingStatus || detailLoading} onClick={() => void updateStatus(nextAdvance)}>{savingStatus ? 'Updating...' : `Advance to ${nextAdvance}`}</SecondaryButton>
+                  ) : (
+                    <p className="text-xs text-[#8A7A6A]">{currentStatus === 'Cancelled' ? 'This order is cancelled and cannot be changed.' : 'This order is complete.'}</p>
+                  )}
                 </div>
               </Field>
-              <Field label="Payment status">
-                <Select value={String(selected.paymentStatus ?? 'Pending')} onChange={(e) => void updatePayment(e.target.value)} disabled={savingPayment || detailLoading}>
-                  {PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              <Field label="Payment status" hint={paymentPending ? 'Only pending payments can be updated.' : 'Final payment status cannot be changed.'}>
+                <Select
+                  value={currentPaymentStatus}
+                  onChange={(e) => { if (e.target.value !== currentPaymentStatus) void updatePayment(e.target.value); }}
+                  disabled={savingPayment || detailLoading || !paymentPending}
+                >
+                  {paymentPending ? (
+                    <>
+                      <option value="Pending" disabled>Pending</option>
+                      <option value="Paid">Paid</option>
+                      <option value="Failed">Failed</option>
+                    </>
+                  ) : (
+                    <option value={currentPaymentStatus}>{currentPaymentStatus}</option>
+                  )}
                 </Select>
               </Field>
             </div>
@@ -173,7 +217,7 @@ export function OrdersPanel() {
                         <td className="px-4 py-3 text-[#2B1E16] dark:text-[#F5EEE6]">
                           <div>{String(it.productName ?? it.name ?? 'Item')}</div>
                           {it.variantName && <div className="text-xs text-[#8A7A6A]">{String(it.variantName)}</div>}
-                          {it.notes && <div className="text-xs text-[#8A7A6A]">{String(it.notes)}</div>}
+                          {renderItemOptions(it.options)}
                         </td>
                         <td className="px-4 py-3 text-[#6F5B4B] dark:text-[#CFC0B0]">{String(it.quantity ?? 0)}</td>
                         <td className="px-4 py-3 text-[#6F5B4B] dark:text-[#CFC0B0]">{fmtMoney(it.unitPrice ?? it.price)}</td>
@@ -193,8 +237,14 @@ export function OrdersPanel() {
                     <div key={String(t.id ?? i)} className="flex gap-3">
                       <div className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#B46535]" />
                       <div>
-                        <p className="text-sm text-[#2B1E16] dark:text-[#F5EEE6]">{String(t.status ?? t.label ?? t.message ?? 'Update')}</p>
-                        <p className="text-xs text-[#8A7A6A]">{fmtDate(t.createdAt ?? t.time)}{t.note ? ` · ${String(t.note)}` : ''}</p>
+                        <p className="text-sm text-[#2B1E16] dark:text-[#F5EEE6]">
+                          {t.from ? `${String(t.from)} → ${String(t.to ?? '')}` : String(t.status ?? t.label ?? t.message ?? 'Update')}
+                        </p>
+                        <p className="text-xs text-[#8A7A6A]">
+                          {fmtDate(t.at ?? t.createdAt ?? t.time)}
+                          {t.actor ? ` · ${String(t.actor)}` : ''}
+                          {t.note ? ` · ${String(t.note)}` : ''}
+                        </p>
                       </div>
                     </div>
                   ))}

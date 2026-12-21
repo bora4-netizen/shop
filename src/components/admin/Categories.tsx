@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Plus, Pencil, Trash2, ImageIcon } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import type { ApiRow } from '../../lib/api';
-import { useAdminResource } from './useAdminResource';
+import { invalidateAdminResources, useAdminResource } from './useAdminResource';
 import { AdminCard, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Modal, PrimaryButton, SecondaryButton, SectionTitle, TextArea } from './ui';
 
-type FormState = { id: string; name: string; description: string; image: string; icon: string; sortOrder: string; imagePreview: string };
-const empty = (): FormState => ({ id: '', name: '', description: '', image: '', icon: '', sortOrder: '0', imagePreview: '' });
+type FormState = { id: string; name: string; nameKm: string; description: string; descriptionKm: string; image: string; icon: string; sortOrder: string; imagePreview: string };
+const empty = (): FormState => ({ id: '', name: '', nameKm: '', description: '', descriptionKm: '', image: '', icon: '', sortOrder: '0', imagePreview: '' });
 
 export function CategoriesPanel() {
   const { data, loading, error, refetch } = useAdminResource('categories', () => adminApi.categories());
@@ -23,7 +23,7 @@ export function CategoriesPanel() {
   const openNew = () => { setForm(empty()); setErrors({}); setServerError(''); setOpen(true); };
   const openEdit = (c: ApiRow) => {
     const preview = c.image && !c.image.startsWith('data:') ? c.image : '';
-    setForm({ id: String(c.id), name: String(c.name ?? ''), description: String(c.description ?? ''), image: String(c.image ?? ''), icon: String(c.icon ?? ''), sortOrder: String(c.sortOrder ?? 0), imagePreview: preview || '' });
+    setForm({ id: String(c.id), name: String(c.name ?? ''), nameKm: String(c.nameKm ?? ''), description: String(c.description ?? ''), descriptionKm: String(c.descriptionKm ?? ''), image: String(c.image ?? ''), icon: String(c.icon ?? ''), sortOrder: String(c.sortOrder ?? 0), imagePreview: preview || '' });
     setErrors({}); setServerError(''); setOpen(true);
   };
 
@@ -34,11 +34,11 @@ export function CategoriesPanel() {
     if (Object.keys(next).length) return;
     setSaving(true); setServerError('');
     try {
-      const payload = { name: form.name.trim(), description: form.description.trim(), icon: form.icon.trim(), sortOrder: Number(form.sortOrder || 0), image: form.image.trim() };
+      const payload = { name: form.name.trim(), nameKm: form.nameKm.trim(), description: form.description.trim(), descriptionKm: form.descriptionKm.trim(), icon: form.icon.trim(), sortOrder: Number(form.sortOrder || 0), image: form.image.trim() };
       if (form.id) await adminApi.updateCategory(form.id, payload);
       else await adminApi.createCategory(payload);
       setOpen(false);
-      await refetch();
+      invalidateAdminResources();
     } catch (e) {
       setServerError(e instanceof Error ? e.message : 'Failed to save category.');
     } finally { setSaving(false); }
@@ -47,7 +47,7 @@ export function CategoriesPanel() {
   const doDelete = async () => {
     if (!confirmId) return;
     setDeleting(true);
-    try { await adminApi.deleteCategory(confirmId); setConfirmId(null); await refetch(); }
+    try { await adminApi.deleteCategory(confirmId); setConfirmId(null); invalidateAdminResources(); }
     catch (e) { setServerError(e instanceof Error ? e.message : 'Failed to delete category.'); setConfirmId(null); }
     finally { setDeleting(false); }
   };
@@ -90,9 +90,17 @@ export function CategoriesPanel() {
       <Modal open={open} title={form.id ? 'Edit category' : 'Add category'} onClose={() => setOpen(false)}>
         <div className="space-y-4">
           <Field label="Name" error={errors.name}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Espresso" /></Field>
+          <Field label="Name (Khmer)" hint="Optional — falls back to English"><Input value={form.nameKm} onChange={(e) => setForm({ ...form, nameKm: e.target.value })} /></Field>
           <Field label="Description"><TextArea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Optional description" /></Field>
-          <Field label="Image URL"><Input value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://..." /></Field>
-          {form.imagePreview ? <img src={form.imagePreview} alt="preview" className="mt-2 rounded-xl max-w-full h-32 object-cover" /> : <div className="mt-2 h-32 w-full flex items-center justify-center text-[#A89A8A] dark:text-[#7E7166] border-2 border-dashed border-[#DDD0BE] rounded-xl dark:bg-[#171311] dark:border-[#4A3C31]"><ImageIcon className="h-6 w-6 text-[#A89A8A]" /></div>}
+          <Field label="Description (Khmer)" hint="Optional — falls back to English"><TextArea rows={3} value={form.descriptionKm} onChange={(e) => setForm({ ...form, descriptionKm: e.target.value })} /></Field>
+          <Field label="Image URL"><Input value={form.image.startsWith('data:') ? '' : form.image} onChange={(e) => setForm({ ...form, image: e.target.value, imagePreview: e.target.value })} placeholder="https://..." /></Field>
+          <Field label="Image upload"><div>
+            <label className="relative inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-[#DDD0BE] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#2B1E16] hover:bg-[#F0E8DC] dark:border-[#4A3C31] dark:bg-[#171311] dark:text-[#F5EEE6]">
+              <span>Upload image</span><ImageIcon className="h-4 w-4" />
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = (ev) => { const result = String(ev.target?.result ?? ''); setForm((prev) => ({ ...prev, image: result, imagePreview: result })); }; reader.readAsDataURL(file); e.currentTarget.value = ''; }} />
+            </label>
+          </div></Field>
+          {(form.imagePreview || form.image) ? <img src={form.imagePreview || form.image} alt="preview" className="mt-2 h-32 max-w-full rounded-xl border border-[#EAE1D4] object-cover dark:border-[#3A2F26]" /> : <div className="mt-2 flex h-32 w-full items-center justify-center rounded-xl border-2 border-dashed border-[#DDD0BE] text-[#A89A8A] dark:border-[#4A3C31] dark:bg-[#171311] dark:text-[#7E7166]"><ImageIcon className="h-6 w-6" /></div>}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Icon" hint="Optional emoji or short text"><Input value={form.icon} onChange={(e) => setForm({ ...form, icon: e.target.value })} placeholder="☕" /></Field>
             <Field label="Sort order"><Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></Field>
@@ -105,7 +113,7 @@ export function CategoriesPanel() {
         </div>
       </Modal>
 
-      <ConfirmDialog open={!!confirmId} title="Delete category" message="This category will be permanently deleted. Products in it may become uncategorized. This cannot be undone." busy={deleting} onConfirm={() => void doDelete()} onClose={() => setConfirmId(null)} />
+      <ConfirmDialog open={!!confirmId} title="Delete category" message="This category will be permanently deleted. Move or delete any linked products first, or the server will refuse the deletion. This cannot be undone." busy={deleting} onConfirm={() => void doDelete()} onClose={() => setConfirmId(null)} />
     </div>
   );
 }

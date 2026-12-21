@@ -1,6 +1,5 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { HttpError, asyncRoute, parseBody, type AppRequest } from '../../http';
+import { HttpError, asyncRoute, type AppRequest } from '../../http';
 import { buildExcelReport, buildPdfReport, type ReportData } from '../../exports';
 import { serializeCustomer, serializeOrder } from '../../serialize';
 
@@ -46,7 +45,18 @@ function fillDaily(rows: Record<string, any>[], range: Range): Record<string, an
   return points;
 }
 
-function buildReport(db: AppRequest['db'], type: string, range: Range): ReportData {
+type ReportType = 'revenue' | 'orders' | 'products' | 'customers' | 'inventory' | 'promotions';
+
+const REPORT_TYPES: ReportType[] = ['revenue', 'orders', 'products', 'customers', 'inventory', 'promotions'];
+
+function resolveReportType(raw: unknown): ReportType {
+  const value = String(raw ?? 'revenue');
+  const type = (value === 'sales' ? 'revenue' : value) as ReportType;
+  if (!REPORT_TYPES.includes(type)) throw new HttpError(400, 'Unknown report type.');
+  return type;
+}
+
+function buildReport(db: AppRequest['db'], type: ReportType, range: Range): ReportData {
   const period = `${range.from} to ${range.to}`;
   if (type === 'revenue') {
     const rows = db.prepare(`
@@ -123,6 +133,70 @@ function buildReport(db: AppRequest['db'], type: string, range: Range): ReportDa
       ],
     };
   }
+  if (type === 'customers') {
+    const rows = db.prepare(`
+      SELECT c.name, c.email, c.phone, c.created_at,
+        COUNT(o.id) AS orders, COALESCE(SUM(o.total), 0) AS spend, MAX(o.created_at) AS last_order
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'Cancelled'
+        AND o.created_at BETWEEN ? AND ?
+      WHERE c.created_at BETWEEN ? AND ?
+      GROUP BY c.id ORDER BY spend DESC
+    `).all(range.fromTs, range.toTs, range.fromTs, range.toTs) as Record<string, any>[];
+    return {
+      title: 'Customers Report',
+      subtitle: `Roast & Ritual · ${period}`,
+      columns: [
+        { key: 'name', label: 'Customer', width: 24 },
+        { key: 'email', label: 'Email', width: 28 },
+        { key: 'phone', label: 'Phone', width: 18 },
+        { key: 'orders', label: 'Orders', width: 12 },
+        { key: 'spend', label: 'Spend', width: 14 },
+        { key: 'last_order', label: 'Last order', width: 24 },
+      ],
+      rows,
+      summary: [
+        { label: 'Customers', value: String(rows.length) },
+        { label: 'Spend', value: `$${rows.reduce((sum, row) => sum + Number(row.spend), 0).toFixed(2)}` },
+        { label: 'Period', value: period },
+      ],
+    };
+  }
+  if (type === 'promotions') {
+    const rows = db.prepare(`
+      SELECT pc.code, pc.type, pc.value, pc.min_order_amount, pc.label,
+        COUNT(o.id) AS redemptions, COALESCE(SUM(o.total), 0) AS revenue,
+        pc.used_count, pc.active, pc.expires_at
+      FROM promo_codes pc
+      LEFT JOIN orders o ON o.promo_id = pc.id AND o.status <> 'Cancelled'
+        AND o.created_at BETWEEN ? AND ?
+      GROUP BY pc.id ORDER BY redemptions DESC, pc.code
+    `).all(range.fromTs, range.toTs) as Record<string, any>[];
+    const formatted = rows.map((row) => ({
+      ...row,
+      active: row.active ? 'Yes' : 'No',
+    }));
+    return {
+      title: 'Promotions Report',
+      subtitle: `Roast & Ritual · ${period}`,
+      columns: [
+        { key: 'code', label: 'Code', width: 16 },
+        { key: 'type', label: 'Type', width: 12 },
+        { key: 'value', label: 'Value', width: 10 },
+        { key: 'min_order_amount', label: 'Min order', width: 14 },
+        { key: 'redemptions', label: 'Redemptions', width: 16 },
+        { key: 'revenue', label: 'Revenue', width: 14 },
+        { key: 'used_count', label: 'Used total', width: 14 },
+        { key: 'active', label: 'Active', width: 10 },
+      ],
+      rows: formatted,
+      summary: [
+        { label: 'Promotions', value: String(rows.length) },
+        { label: 'Redemptions', value: String(rows.reduce((sum, row) => sum + Number(row.redemptions), 0)) },
+        { label: 'Period', value: period },
+      ],
+    };
+  }
   if (type === 'inventory') {
     const rows = db.prepare(`
       SELECT p.name, c.name AS category, p.stock_qty, p.low_stock_threshold, p.is_available,
@@ -153,32 +227,76 @@ function buildReport(db: AppRequest['db'], type: string, range: Range): ReportDa
   throw new HttpError(400, 'Unknown report type.');
 }
 
+function buildRevenueSeries(db: AppRequest['db'], range: Range, group: string): Record<string, any>[] {
+  if (group === 'day') {
+    const rows = db.prepare(`
+      SELECT date(created_at) AS date, COUNT(*) AS orders, SUM(tax) AS tax,
+        SUM(discount) AS discounts, SUM(total) AS revenue
+      FROM orders WHERE status <> 'Cancelled' AND created_at BETWEEN ? AND ? GROUP BY date(created_at)
+    `).all(range.fromTs, range.toTs) as Record<string, any>[];
+    return fillDaily(rows, range).map((point) => ({ ...point, label: point.date }));
+  }
+  const format = group === 'week' ? '%Y-W%W' : group === 'month' ? '%Y-%m' : '%Y';
+  const rows = db.prepare(`
+    SELECT strftime(?, created_at) AS period, COUNT(*) AS orders, COALESCE(SUM(tax), 0) AS tax,
+      COALESCE(SUM(discount), 0) AS discounts, COALESCE(SUM(total), 0) AS revenue
+    FROM orders WHERE status <> 'Cancelled' AND created_at BETWEEN ? AND ? GROUP BY period ORDER BY period
+  `).all(format, range.fromTs, range.toTs) as Record<string, any>[];
+  return rows.map((row) => ({
+    date: row.period,
+    label: row.period,
+    period: row.period,
+    revenue: Number(row.revenue),
+    orders: Number(row.orders),
+    tax: Number(row.tax),
+    discounts: Number(row.discounts),
+  }));
+}
+
 export function adminInsightsRouter(): Router {
   const router = Router();
 
-  router.get('/overview', asyncRoute((req, res) => {
+  const dashboardHandler = asyncRoute((req, res) => {
     const db = (req as AppRequest).db;
     const range = getRange(req.query as Record<string, unknown>);
+    const group = ['day', 'week', 'month', 'year'].includes(String(req.query.group)) ? String(req.query.group) : 'day';
     const today = dateString(new Date());
     const scalars = db.prepare(`
       SELECT
-        COALESCE(SUM(CASE WHEN date(created_at) = ? AND status <> 'Cancelled' THEN total ELSE 0 END), 0) AS today_revenue,
+        COALESCE(SUM(CASE WHEN status <> 'Cancelled' THEN total ELSE 0 END), 0) AS total_revenue,
+        COALESCE(SUM(CASE WHEN status <> 'Cancelled' THEN 1 ELSE 0 END), 0) AS valid_orders,
         COUNT(*) AS total_orders,
-        COALESCE(SUM(CASE WHEN date(created_at) = ? AND status <> 'Cancelled' THEN 1 ELSE 0 END), 0) AS today_orders,
-        COALESCE(SUM(CASE WHEN status IN ('New Order','Confirmed','Preparing','Ready for Pickup') THEN 1 ELSE 0 END), 0) AS active_orders
+        COALESCE(SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END), 0) AS completed_orders,
+        COALESCE(SUM(CASE WHEN date(created_at) = ? AND status <> 'Cancelled' THEN total ELSE 0 END), 0) AS today_revenue,
+        COALESCE(SUM(CASE WHEN date(created_at) = ? AND status <> 'Cancelled' THEN 1 ELSE 0 END), 0) AS today_orders
       FROM orders WHERE created_at BETWEEN ? AND ?
     `).get(today, today, range.fromTs, range.toTs) as Record<string, any>;
+    const activeOrders = (db.prepare(`
+      SELECT COUNT(*) AS count FROM orders
+      WHERE status IN ('New Order', 'Confirmed', 'Preparing', 'Ready for Pickup')
+    `).get() as { count: number }).count;
     const productCount = (db.prepare('SELECT COUNT(*) AS count FROM products').get() as { count: number }).count;
-    const revenueRows = db.prepare(`
-      SELECT date(created_at) AS date, SUM(total) AS revenue, COUNT(*) AS orders
-      FROM orders WHERE status <> 'Cancelled' AND created_at BETWEEN ? AND ? GROUP BY date(created_at)
-    `).all(range.fromTs, range.toTs) as Record<string, any>[];
-    const recentOrders = db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 6').all() as Record<string, any>[];
-    const topProducts = db.prepare(`
+    const lowStockCount = (db.prepare('SELECT COUNT(*) AS count FROM products WHERE stock_qty <= low_stock_threshold').get() as { count: number }).count;
+    const revenueSeries = buildRevenueSeries(db, range, group);
+    const recentOrders = db.prepare('SELECT * FROM orders ORDER BY created_at DESC LIMIT 8').all() as Record<string, any>[];
+    const bestSellers = db.prepare(`
       SELECT COALESCE(p.name, oi.name) AS name, SUM(oi.quantity) AS units, SUM(oi.line_total) AS revenue
       FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN products p ON p.id = oi.product_id
       WHERE o.status <> 'Cancelled' AND o.created_at BETWEEN ? AND ?
-      GROUP BY COALESCE(p.id, oi.product_id) ORDER BY units DESC LIMIT 6
+      GROUP BY COALESCE(p.id, oi.product_id) ORDER BY units DESC LIMIT 10
+    `).all(range.fromTs, range.toTs) as Record<string, any>[];
+    const categorySales = db.prepare(`
+      SELECT COALESCE(c.name, 'Uncategorized') AS name, SUM(oi.line_total) AS revenue, SUM(oi.quantity) AS units
+      FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      LEFT JOIN products p ON p.id = oi.product_id LEFT JOIN categories c ON c.id = p.category_id
+      WHERE o.status <> 'Cancelled' AND o.created_at BETWEEN ? AND ?
+      GROUP BY COALESCE(c.id, 'uncategorized') ORDER BY revenue DESC
+    `).all(range.fromTs, range.toTs) as Record<string, any>[];
+    const paymentMix = db.prepare(`
+      SELECT p.method AS name, COUNT(*) AS orders, SUM(o.total) AS revenue
+      FROM orders o JOIN payments p ON p.order_id = o.id
+      WHERE o.status <> 'Cancelled' AND o.created_at BETWEEN ? AND ?
+      GROUP BY p.method ORDER BY revenue DESC
     `).all(range.fromTs, range.toTs) as Record<string, any>[];
     const lowStock = db.prepare(`
       SELECT id, name, image, stock_qty, low_stock_threshold FROM products
@@ -186,18 +304,37 @@ export function adminInsightsRouter(): Router {
     `).all() as Record<string, any>[];
     const recentCustomers = db.prepare('SELECT * FROM customers ORDER BY created_at DESC LIMIT 5').all() as Record<string, any>[];
 
+    const totalRevenue = Number(scalars.total_revenue);
+    const validOrders = Number(scalars.valid_orders);
+    const bestSellerRows = bestSellers.map((row) => ({
+      name: row.name,
+      units: Number(row.units),
+      revenue: Number(row.revenue),
+    }));
+
     res.json({
       range,
+      group,
       kpis: {
+        totalRevenue,
         todayRevenue: Number(scalars.today_revenue),
         todayOrders: Number(scalars.today_orders),
-        totalOrders: Number(scalars.total_orders),
+        totalOrders: validOrders,
+        allOrders: Number(scalars.total_orders),
+        ordersCount: validOrders,
+        completedOrders: Number(scalars.completed_orders),
+        averageOrderValue: validOrders ? totalRevenue / validOrders : 0,
+        activeOrders: Number(activeOrders),
+        lowStockCount,
         totalProducts: productCount,
-        activeOrders: Number(scalars.active_orders),
       },
-      revenueSeries: fillDaily(revenueRows, range),
+      revenueSeries,
+      series: revenueSeries,
       recentOrders: recentOrders.map((row) => serializeOrder(db, row)),
-      topProducts: topProducts.map((row) => ({ name: row.name, units: Number(row.units), revenue: Number(row.revenue) })),
+      bestSellers: bestSellerRows,
+      topProducts: bestSellerRows,
+      categorySales: categorySales.map((row) => ({ name: row.name, revenue: Number(row.revenue), units: Number(row.units) })),
+      paymentMix: paymentMix.map((row) => ({ name: row.name, revenue: Number(row.revenue), orders: Number(row.orders) })),
       lowStock: lowStock.map((row) => ({
         id: row.id,
         name: row.name,
@@ -207,7 +344,10 @@ export function adminInsightsRouter(): Router {
       })),
       recentCustomers: recentCustomers.map((row) => serializeCustomer(db, row)),
     });
-  }));
+  });
+
+  router.get('/overview', dashboardHandler);
+  router.get('/dashboard', dashboardHandler);
 
   router.get('/analytics', asyncRoute((req, res) => {
     const db = (req as AppRequest).db;
@@ -266,23 +406,21 @@ export function adminInsightsRouter(): Router {
   }));
 
   router.get('/reports', asyncRoute((req, res) => {
-    const type = parseBody(z.object({ type: z.enum(['revenue', 'orders', 'products', 'inventory']) }), {
-      type: req.query.type ?? 'revenue',
-    }).type;
+    const type = resolveReportType(req.query.type);
     const range = getRange(req.query as Record<string, unknown>);
     res.json({ report: buildReport((req as AppRequest).db, type, range) });
   }));
 
   router.get('/reports/export', asyncRoute(async (req, res) => {
-    const input = parseBody(z.object({
-      type: z.enum(['revenue', 'orders', 'products', 'inventory']).default('revenue'),
-      format: z.enum(['pdf', 'excel']).default('pdf'),
-    }), { type: req.query.type ?? 'revenue', format: req.query.format ?? 'pdf' });
+    const type = resolveReportType(req.query.type);
+    const rawFormat = String(req.query.format ?? 'pdf');
+    const format = rawFormat === 'xlsx' ? 'excel' : rawFormat;
+    if (!['pdf', 'excel'].includes(format)) throw new HttpError(400, 'Unknown export format.');
     const range = getRange(req.query as Record<string, unknown>);
-    const report = buildReport((req as AppRequest).db, input.type, range);
-    const isPdf = input.format === 'pdf';
+    const report = buildReport((req as AppRequest).db, type, range);
+    const isPdf = format === 'pdf';
     const buffer = isPdf ? await buildPdfReport(report) : await buildExcelReport(report);
-    const filename = `roast-ritual-${input.type}-${range.from}-to-${range.to}.${isPdf ? 'pdf' : 'xlsx'}`;
+    const filename = `roast-ritual-${type}-${range.from}-to-${range.to}.${isPdf ? 'pdf' : 'xlsx'}`;
     res.setHeader('Content-Type', isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Length', String(buffer.length));

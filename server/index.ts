@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import { createApp } from './app';
 
-process.loadEnvFile();
+if (fs.existsSync('.env')) process.loadEnvFile();
 
 const port = Number(process.env.PORT ?? 3001);
 const app = createApp();

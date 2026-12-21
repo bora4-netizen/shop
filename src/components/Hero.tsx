@@ -9,8 +9,8 @@ export function Hero() {
   return (
     <section className="relative overflow-hidden bg-[var(--color-cream)] pt-[72px]">
       {/* soft background shapes */}
-      <div className="pointer-events-none absolute -top-24 right-[-10%] h-[420px] w-[420px] rounded-full bg-[#EADFD0] opacity-60 blur-3xl" />
-      <div className="pointer-events-none absolute bottom-0 left-[-5%] h-[300px] w-[300px] rounded-full bg-[#F0E3D3] opacity-70 blur-3xl" />
+      <div className="pointer-events-none absolute -top-24 right-[-10%] h-[420px] w-[420px] rounded-full bg-[#EADFD0] dark:bg-[#2F261F] opacity-60 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-0 left-[-5%] h-[300px] w-[300px] rounded-full bg-[#F0E3D3] dark:bg-[#2A2018] opacity-70 blur-3xl" />
 
       <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-5 pb-16 pt-10 sm:px-8 lg:grid-cols-2 lg:gap-6 lg:pb-20 lg:pt-16">
         {/* Copy */}
@@ -65,7 +65,7 @@ export function Hero() {
               { value: t('rating'), label: t('rating_label') },
             ].map((s) => (
               <div key={s.label}>
-                <p className="font-serif text-2xl font-semibold text-[var(--color-escope)]">{s.value}</p>
+                <p className="font-serif text-2xl font-semibold text-[var(--color-espresso)]">{s.value}</p>
                 <p className="mt-1 text-xs uppercase tracking-[0.14em] text-[var(--color-mocha)]">{s.label}</p>
               </div>
             ))}
@@ -74,23 +74,23 @@ export function Hero() {
 
         {/* Image */}
         <div className="animate-fade-up relative" style={{ animationDelay: '0.2s' }}>
-          <div className="relative mx-auto aspect-[4/5] max-w-[540px] overflow-hidden rounded-[2rem] bg-[#E8DDD0] shadow-[0_20px_60px_rgba(43,30,22,0.13)]">
+          <div className="relative mx-auto aspect-[4/5] max-w-[540px] overflow-hidden rounded-[2rem] bg-[#E8DDD0] dark:bg-[#2A221D] shadow-[0_20px_60px_rgba(43,30,22,0.13)]">
             <img
               src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=80"
               alt="A beautifully poured latte with latte art on a wooden table"
               className="h-full w-full object-cover transition-transform duration-700 hover:scale-[1.02]"
               loading="eager"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[var(--color-escope)]/20 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[var(--color-espresso)]/20 via-transparent to-transparent" />
           </div>
           {/* Floating card */}
           <div className="absolute -bottom-5 -left-2 sm:-left-6 rounded-2xl border border-[var(--color-border)] bg-[var(--color-cream)]/95 px-5 py-4 shadow-[0_10px_30px_rgba(43,30,22,0.1)] backdrop-blur">
-            <p className="font-serif text-lg font-semibold text-[var(--color-escope)]">{t('house_favorite')}</p>
+            <p className="font-serif text-lg font-semibold text-[var(--color-espresso)]">{t('house_favorite')}</p>
             <p className="mt-1 text-sm text-[var(--color-mocha)]">{t('velvet_oat_latte')}</p>
           </div>
           {/* Floating badge */}
-          <div className="absolute -right-2 top-8 sm:-right-4 rounded-full bg-[var(--color-escope)] px-5 py-3 text-sm font-medium text-[var(--color-cream)] shadow-lg">
-            <span className="text-[var(--color-dawn)]">✦</span> {t('roasted_weekly')}
+          <div className="absolute -right-2 top-8 sm:-right-4 rounded-full bg-[var(--color-espresso)] px-5 py-3 text-sm font-medium text-[var(--color-cream)] shadow-lg">
+            <span className="text-[var(--color-caramel-light)]">✦</span> {t('roasted_weekly')}
           </div>
         </div>
       </div>

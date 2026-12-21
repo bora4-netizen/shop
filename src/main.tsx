@@ -5,11 +5,14 @@ import App from './App.tsx'
 import i18n from './i18n'
 import { I18nextProvider } from 'react-i18next'
 
+function syncDocumentLanguage(lng: string) {
+  const normalized = lng.startsWith('km') ? 'km' : 'en'
+  document.documentElement.setAttribute('lang', normalized)
+  document.documentElement.classList.toggle('lang-km', normalized === 'km')
+}
+
 // Set html lang and direction based on locale
-const html = document.documentElement
-const currentLocale = i18n.language
-html.setAttribute('lang', currentLocale)
-html.classList.toggle('lang-km', currentLocale === 'km')
+syncDocumentLanguage(i18n.language)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -19,7 +22,8 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-// Persist locale on language change
+// Persist locale and sync document language on change
 i18n.on('languageChanged', (lng: string) => {
   localStorage.setItem('rr_locale', lng)
+  syncDocumentLanguage(lng)
 })

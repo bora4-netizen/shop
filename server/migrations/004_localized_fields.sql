@@ -1,0 +1,6 @@
+ALTER TABLE categories ADD COLUMN name_km TEXT NOT NULL DEFAULT '';
+ALTER TABLE categories ADD COLUMN description_km TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE products ADD COLUMN name_km TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN description_km TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN tasting_notes_km TEXT NOT NULL DEFAULT '';

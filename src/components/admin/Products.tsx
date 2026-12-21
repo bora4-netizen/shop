@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { Plus, Pencil, Trash2, Search, Image as ImageIcon } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import type { ApiProduct, ApiRow } from '../../lib/api';
-import { useAdminResource } from './useAdminResource';
+import { invalidateAdminResources, useAdminResource } from './useAdminResource';
 import { AdminCard, ConfirmDialog, EmptyState, ErrorState, Field, Input, LoadingState, Modal, PrimaryButton, SecondaryButton, SectionTitle, Select, StatusBadge, TextArea, fmtMoney } from './ui';
 
 type Form = {
-  id: string; name: string; description: string; tastingNotes: string; categoryId: string; category: string; image: string; imagePreview: string;
-  regularPrice: string; salePrice: string; trackStock: boolean; lowStockThreshold: string; isAvailable: boolean; isDrink: boolean;
+  id: string; name: string; nameKm: string; description: string; descriptionKm: string; tastingNotes: string; tastingNotesKm: string; categoryId: string; category: string; image: string; imagePreview: string;
+  price: string; salePrice: string; lowStockThreshold: string; isAvailable: boolean; isDrink: boolean;
   customizable: boolean; tags: string; allergens: string;
   stockQty: string; caffeineLevel: string;
 };
 const empty = (cats: ApiRow[]): Form => ({
-  id: '', name: '', description: '', tastingNotes: '', categoryId: String(cats[0]?.id ?? ''), category: String(cats[0]?.name ?? ''),
-  image: '', imagePreview: '', regularPrice: '', salePrice: '', stockQty: '0', lowStockThreshold: '5', isAvailable: true, trackStock: true, isDrink: true,
+  id: '', name: '', nameKm: '', description: '', descriptionKm: '', tastingNotes: '', tastingNotesKm: '', categoryId: String(cats[0]?.id ?? ''), category: String(cats[0]?.name ?? ''),
+  image: '', imagePreview: '', price: '', salePrice: '', stockQty: '0', lowStockThreshold: '5', isAvailable: true, isDrink: true,
   customizable: true, caffeineLevel: 'Medium', tags: '', allergens: ''
 });
 
@@ -24,9 +24,10 @@ function asList(value: unknown): string[] {
 function toForm(p: ApiProduct): Form {
   const preview = p.image && !p.image.startsWith('data:') ? p.image : '';
   return {
-    id: p.id, name: p.name, description: p.description, tastingNotes: asList(p.tastingNotes).join(', '), categoryId: p.categoryId || '',
-    category: p.category || '', image: p.image || '', imagePreview: preview || '', regularPrice: String(p.regularPrice ?? p.price ?? ''), salePrice: p.salePrice == null ? '' : String(p.salePrice),
-    trackStock: p.isAvailable ?? p.inStock ? true : false,
+    id: p.id, name: p.name, nameKm: p.nameKm ?? '', description: p.description, descriptionKm: p.descriptionKm ?? '',
+    tastingNotes: asList(p.tastingNotes).join(', '), tastingNotesKm: asList(p.tastingNotesKm).join(', '), categoryId: p.categoryId || '',
+    category: p.category || '', image: p.image || '', imagePreview: preview || '', price: String(p.regularPrice ?? p.price ?? ''),
+    salePrice: p.salePrice != null ? String(p.salePrice) : '',
     lowStockThreshold: String(p.lowStockThreshold ?? 5), isAvailable: p.isAvailable ?? p.inStock,
     isDrink: p.isDrink, customizable: p.customizable, stockQty: String(p.stockQty ?? '0'), caffeineLevel: String(p.caffeineLevel ?? 'Medium'), tags: (p.tags || []).join(', '),
     allergens: (p.allergens || []).join(', '),
@@ -63,31 +64,35 @@ const save = async () => {
     const next: Record<string, string> = {};
     if (!form.name.trim()) next.name = 'Name is required.';
     if (!form.categoryId && !form.category) next.categoryId = 'Category is required.';
-    if (!form.regularPrice || Number(form.regularPrice) <= 0) next.regularPrice = 'Regular price must be greater than 0.';
-    if (form.salePrice && Number(form.salePrice) < 0) next.salePrice = 'Sale price cannot be negative.';
-    if (form.trackStock) {
-      if (form.stockQty === '' || Number(form.stockQty) < 0) next.stockQty = 'Stock must be 0 or more.';
+    if (!form.price || Number(form.price) <= 0) next.price = 'Price must be greater than 0.';
+    if (form.salePrice.trim() !== '') {
+      const sale = Number(form.salePrice);
+      if (!Number.isFinite(sale) || sale < 0 || (Number(form.price) > 0 && sale >= Number(form.price))) next.salePrice = 'Sale price must be less than the regular price.';
     }
-    if (form.lowStockThreshold === '' || Number(form.lowStockThreshold) < 0) next.lowStockThreshold = 'Low stock threshold must be 0 or more.';
+    if (form.stockQty === '' || !Number.isInteger(Number(form.stockQty)) || Number(form.stockQty) < 0) next.stockQty = 'Stock must be a whole number, 0 or more.';
+    if (form.lowStockThreshold === '' || !Number.isInteger(Number(form.lowStockThreshold)) || Number(form.lowStockThreshold) < 0) next.lowStockThreshold = 'Low stock threshold must be a whole number, 0 or more.';
     setErrors(next);
     if (Object.keys(next).length) return;
     setSaving(true); setServerError('');
     const cat = categories.find((c) => String(c.id) === form.categoryId);
     const payload: ApiRow = {
       name: form.name.trim(),
+      nameKm: form.nameKm.trim(),
       description: form.description.trim(),
+      descriptionKm: form.descriptionKm.trim(),
       tastingNotes: form.tastingNotes.split(',').map((s) => s.trim()).filter(Boolean),
+      tastingNotesKm: form.tastingNotesKm.split(',').map((s) => s.trim()).filter(Boolean),
       categoryId: form.categoryId || undefined,
       category: cat?.name ?? form.category,
       image: form.image.trim(),
-      imagePreview: form.imagePreview.trim(),
-      regularPrice: Number(form.regularPrice),
-      salePrice: form.salePrice === '' ? null : Number(form.salePrice),
-      stockQty: form.trackStock ? Number(form.stockQty) : undefined,
-      lowStockThreshold: form.trackStock ? Number(form.lowStockThreshold || 5) : undefined,
+      price: Number(form.price),
+      salePrice: form.salePrice.trim() === '' ? null : Number(form.salePrice),
+      stockQty: Number(form.stockQty),
+      lowStockThreshold: Number(form.lowStockThreshold),
       isAvailable: form.isAvailable,
       isDrink: form.isDrink,
       customizable: form.customizable,
+      caffeineLevel: form.isDrink ? form.caffeineLevel : undefined,
       tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean),
       allergens: form.allergens.split(',').map((s) => s.trim()).filter(Boolean),
     };
@@ -95,19 +100,19 @@ const save = async () => {
       if (form.id) await adminApi.updateProduct(form.id, payload);
       else await adminApi.createProduct(payload);
       setOpen(false);
-      await refetch();
+      invalidateAdminResources();
     } catch (e) { setServerError(e instanceof Error ? e.message : 'Failed to save product.'); }
     finally { setSaving(false); }
   };
   const toggleAvailability = async (p: ApiProduct) => {
-    try { await adminApi.setProductAvailability(p.id, !(p.isAvailable ?? p.inStock)); await refetch(); }
+    try { await adminApi.setProductAvailability(p.id, !(p.isAvailable ?? p.inStock)); invalidateAdminResources(); }
     catch (e) { setServerError(e instanceof Error ? e.message : "Failed to update availability."); }
   };
 
   const doDelete = async () => {
     if (!confirmId) return;
     setDeleting(true);
-    try { await adminApi.deleteProduct(confirmId); setConfirmId(null); await refetch(); }
+    try { await adminApi.deleteProduct(confirmId); setConfirmId(null); invalidateAdminResources(); }
     catch (e) { setServerError(e instanceof Error ? e.message : 'Failed to delete product.'); setConfirmId(null); }
     finally { setDeleting(false); }
   };
@@ -189,6 +194,7 @@ const save = async () => {
       <Modal open={open} title={form.id ? 'Edit product' : 'Add product'} onClose={() => setOpen(false)} wide>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Name" error={errors.name}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Name (Khmer)" hint="Optional — falls back to English"><Input value={form.nameKm} onChange={(e) => setForm({ ...form, nameKm: e.target.value })} /></Field>
           <Field label="Category" error={errors.categoryId}>
             <Select value={form.categoryId} onChange={(e) => { const c = categories.find((x) => String(x.id) === e.target.value); setForm({ ...form, categoryId: e.target.value, category: String(c?.name ?? '') }); }}>
               <option value="">Select category</option>
@@ -196,21 +202,37 @@ const save = async () => {
             </Select>
           </Field>
           <div className="md:col-span-2"><Field label="Description"><TextArea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field></div>
+          <div className="md:col-span-2"><Field label="Description (Khmer)" hint="Optional — falls back to English"><TextArea rows={3} value={form.descriptionKm} onChange={(e) => setForm({ ...form, descriptionKm: e.target.value })} /></Field></div>
           <Field label="Tasting notes" hint="Comma separated"><Input value={form.tastingNotes} onChange={(e) => setForm({ ...form, tastingNotes: e.target.value })} placeholder="Chocolate, caramel, citrus" /></Field>
-          <Field label="Image URL"><Input value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://..." /></Field>
-          <Field label="Image"><div className="flex flex-col gap-2"><Input type="file" accept="image/*" className="sr-only" onChange={(e) => { if (e.target.files && e.target.files[0]) { const reader = new FileReader(); reader.onload = (e: any) => setForm({ ...form, image: e.target.result, imagePreview: e.target.result }); reader.readAsDataURL(e.target.files[0]); } }} /><label className="relative inline-flex items-center gap-2 rounded-xl border border-[#DDD0BE] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#2B1E16] focus:border-[#B46535] focus:outline-none dark:border-[#4A3C31] dark:bg-[#171311] dark:text-[#F5EEE6] dark:placeholder:text-[#7E7166] cursor-pointer"><span>Upload image</span><ImageIcon className="h-4 w-4" /></label>{form.imagePreview ? <img src={form.imagePreview} alt="preview" className="mt-2 rounded-xl max-w-full h-32 object-cover" /> : <div className="mt-2 h-32 w-full flex items-center justify-center text-[#A89A8A] dark:text-[#7E7166] border-2 border-dashed border-[#DDD0BE] rounded-xl dark:bg-[#171311] dark:border-[#4A3C31]"><ImageIcon className="h-6 w-6 text-[#A89A8A]" /></div>}</div></Field>
-          <Field label="Regular price" error={errors.regularPrice}><Input type="number" min="0" step="0.01" value={form.regularPrice} onChange={(e) => setForm({ ...form, regularPrice: e.target.value })} /></Field>
-          <Field label="Sale price" error={errors.salePrice} hint="Leave empty for no sale"><Input type="number" min="0" step="0.01" value={form.salePrice} onChange={(e) => setForm({ ...form, salePrice: e.target.value })} /></Field>
+          <Field label="Tasting notes (Khmer)" hint="Optional, comma separated"><Input value={form.tastingNotesKm} onChange={(e) => setForm({ ...form, tastingNotesKm: e.target.value })} /></Field>
+          <Field label="Image URL"><Input value={form.image.startsWith('data:') ? '' : form.image} onChange={(e) => setForm({ ...form, image: e.target.value, imagePreview: e.target.value })} placeholder="https://..." /></Field>
+          <Field label="Image upload"><div className="flex flex-col gap-2">
+            <label className="relative inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-[#DDD0BE] bg-[#FAF6F0] px-3.5 py-2.5 text-sm text-[#2B1E16] hover:bg-[#F0E8DC] dark:border-[#4A3C31] dark:bg-[#171311] dark:text-[#F5EEE6]">
+              <span>Upload image</span><ImageIcon className="h-4 w-4" />
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = (ev) => { const result = String(ev.target?.result ?? ''); setForm((prev) => ({ ...prev, image: result, imagePreview: result })); }; reader.readAsDataURL(file); e.currentTarget.value = ''; }} />
+            </label>
+            {(form.imagePreview || form.image) ? <img src={form.imagePreview || form.image} alt="Preview" className="mt-2 h-32 w-full max-w-xs rounded-xl border border-[#EAE1D4] object-cover dark:border-[#3A2F26]" /> : <div className="mt-2 flex h-32 w-full items-center justify-center rounded-xl border-2 border-dashed border-[#DDD0BE] text-[#A89A8A] dark:border-[#4A3C31] dark:bg-[#171311] dark:text-[#7E7166]"><ImageIcon className="h-6 w-6" /></div>}
+          </div></Field>
+          <Field label="Price" error={errors.price}><Input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
+          <Field label="Sale price" error={errors.salePrice} hint="Optional"><Input type="number" min="0" step="0.01" value={form.salePrice} onChange={(e) => setForm({ ...form, salePrice: e.target.value })} /></Field>
+          <Field label="Stock quantity" error={errors.stockQty}><Input type="number" min="0" value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: e.target.value })} /></Field>
           <Field label="Low stock threshold" hint="Advanced"><Input type="number" min="0" value={form.lowStockThreshold} onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })} /></Field>
           <Field label="Tags" hint="Comma separated"><Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="Best Seller, Iced" /></Field>
           <Field label="Allergens" hint="Comma separated"><Input value={form.allergens} onChange={(e) => setForm({ ...form, allergens: e.target.value })} placeholder="Milk, Nuts" /></Field>
-          <label key="trackStock" className="inline-flex items-center gap-3 text-sm text-[#5A4A3C] dark:text-[#D8CABB]">
-            <input type="checkbox" checked={form.trackStock} onChange={(e) => setForm({ ...form, trackStock: e.target.checked })} className="h-4 w-4 accent-[#B46535]" />
-            Track stock quantity
-          </label>
-          {form.trackStock && (
-            <Field label="Stock quantity" error={errors.stockQty}><Input type="number" min="0" value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: e.target.value })} /></Field>
-          )}
+          <div className="flex flex-wrap gap-x-6 gap-y-3 md:col-span-2">
+            <label className="inline-flex items-center gap-2.5 text-sm text-[#5A4A3C] dark:text-[#D8CABB]">
+              <input type="checkbox" checked={form.isAvailable} onChange={(e) => setForm({ ...form, isAvailable: e.target.checked })} className="h-4 w-4 accent-[#B46535]" />
+              Available for ordering
+            </label>
+            <label className="inline-flex items-center gap-2.5 text-sm text-[#5A4A3C] dark:text-[#D8CABB]">
+              <input type="checkbox" checked={form.isDrink} onChange={(e) => setForm({ ...form, isDrink: e.target.checked })} className="h-4 w-4 accent-[#B46535]" />
+              Drink (size & temperature options)
+            </label>
+            <label className="inline-flex items-center gap-2.5 text-sm text-[#5A4A3C] dark:text-[#D8CABB]">
+              <input type="checkbox" checked={form.customizable} onChange={(e) => setForm({ ...form, customizable: e.target.checked })} className="h-4 w-4 accent-[#B46535]" />
+              Customizable (milk, sweetness, add-ons)
+            </label>
+          </div>
           {form.isDrink && (
             <Field label="Caffeine level">
               <Select value={form.caffeineLevel} onChange={(e) => setForm({ ...form, caffeineLevel: e.target.value })}>

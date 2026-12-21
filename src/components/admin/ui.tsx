@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export function cx(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ');
@@ -9,13 +10,13 @@ export function AdminCard({ children, className }: { children: ReactNode; classN
   return <div className={cx('rounded-2xl border border-[#E6DACC] bg-[#FBF8F3] dark:border-[#3A2F26] dark:bg-[#1E1814]', className)}>{children}</div>;
 }
 
-export function SectionTitle({ eyebrow, title, subtitle, action }: { eyebrow?: string; title: string; subtitle?: string; action?: ReactNode }) {
+export function SectionTitle({ eyebrow, title, subtitle, action, compact }: { eyebrow?: string; title: string; subtitle?: string; action?: ReactNode; compact?: boolean }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className={cx('flex flex-wrap items-start justify-between gap-4', compact ? 'mb-4' : 'mb-6')}>
       <div>
         {eyebrow && <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#B46535]">{eyebrow}</p>}
-        <h2 className="mt-2 font-serif text-3xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{title}</h2>
-        {subtitle && <p className="mt-1 text-sm text-[#6F5B4B] dark:text-[#B9AA9A]">{subtitle}</p>}
+        <h2 className={cx('font-serif text-3xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]', compact ? 'mt-1' : 'mt-2')}>{title}</h2>
+        {subtitle && <p className={cx('text-sm text-[#6F5B4B] dark:text-[#B9AA9A]', compact ? 'mt-0.5' : 'mt-1')}>{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -32,10 +33,11 @@ export function LoadingState({ label = 'Loading...' }: { label?: string }) {
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useTranslation();
   return (
     <AdminCard className="p-8 text-center">
       <p className="text-sm font-medium text-[#B85C4A]">{message}</p>
-      {onRetry && <button onClick={onRetry} className="mt-4 rounded-full bg-[#2B1E16] px-4 py-2 text-sm font-medium text-[#FAF6F0] hover:bg-[#3A2A1F] dark:bg-[#B46535] dark:hover:bg-[#A0582F]">Try again</button>}
+      {onRetry && <button onClick={onRetry} className="mt-4 rounded-full bg-[#2B1E16] px-4 py-2 text-sm font-medium text-[#FAF6F0] hover:bg-[#3A2A1F] dark:bg-[#B46535] dark:hover:bg-[#A0582F]">{t('try_again')}</button>}
     </AdminCard>
   );
 }
@@ -110,7 +112,7 @@ export function SecondaryButton({ children, className, ...props }: React.ButtonH
   return <button {...props} className={cx('inline-flex items-center gap-2 rounded-full border border-[#DDD0BE] bg-transparent px-4 py-2.5 text-sm font-medium text-[#5A4A3C] hover:bg-[#F0E8DC] disabled:opacity-60 dark:border-[#4A3C31] dark:text-[#E7D9CA] dark:hover:bg-[#2A221D]', className)}>{children}</button>;
 }
 
-export function StatusBadge({ value }: { value: string }) {
+export function StatusBadge({ value, label }: { value: string; label?: string }) {
   const v = value.toLowerCase();
   const styles =
     v.includes('paid') || v.includes('completed') || v.includes('active') || v.includes('delivered') ? 'bg-[#E7EFE2] text-[#5F7A4A] dark:bg-[#243022] dark:text-[#A9C79A]' :
@@ -118,7 +120,7 @@ export function StatusBadge({ value }: { value: string }) {
     v.includes('failed') || v.includes('cancel') || v.includes('inactive') || v.includes('out') ? 'bg-[#FBEAE8] text-[#C0564A] dark:bg-[#3A2322] dark:text-[#F0A8A0]' :
     v.includes('ready') || v.includes('confirmed') ? 'bg-[#EAF0F6] text-[#5E7691] dark:bg-[#212A33] dark:text-[#AFC4DA]' :
     'bg-[#EFE8DF] text-[#6F5B4B] dark:bg-[#2A241F] dark:text-[#D2C3B2]';
-  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]', styles)}>{value}</span>;
+  return <span className={cx('inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em]', styles)}>{label ?? value}</span>;
 }
 
 export function fmtMoney(value: unknown) {

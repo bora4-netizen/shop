@@ -1,4 +1,4 @@
-import type { CartItem, CustomizationOptions, Order, Product } from '../types';
+import type { CartItem, CustomizationOptions, Order, OrderStatus, PaymentRecord, Product } from '../types';
 
 export type ApiRow = Record<string, any>;
 
@@ -75,18 +75,18 @@ export const api = {
     return apiFetch<{ settings: ApiRow }>('/api/settings');
   },
   validatePromo(code: string, subtotal: number) {
-    return apiFetch<{ promo: { code: string; label: string; type: 'percent' | 'fixed'; value: number } | null; discount: number }>(
+    return apiFetch<{ promo: { code: string; label: string; type: 'percent' | 'fixed'; value: number; minOrderAmount?: number | null } | null; discount: number }>(
       `/api/promo/validate${query({ code, subtotal })}`,
     );
   },
   createOrder(input: CreateOrderInput) {
-    return apiFetch<{ order: Order; reused: boolean }>('/api/orders', {
+    return apiFetch<{ order: ApiRow; reused: boolean }>('/api/orders', {
       method: 'POST',
       body: JSON.stringify(input),
     });
   },
   getMyOrders() {
-    return apiFetch<{ orders: Order[] }>('/api/orders/mine');
+    return apiFetch<{ orders: ApiRow[] }>('/api/orders/mine');
   },
   migrateLegacy() {
     return apiFetch<{ imported: ApiRow }>('/api/migrate/legacy', { method: 'POST' });
@@ -205,4 +205,87 @@ export function cartItemToOrderInput(cart: CartItem[]): CreateOrderInput['items'
     quantity: line.quantity,
     options: line.options,
   }));
+}
+
+const STATUS_ALIASES: Record<string, OrderStatus> = {
+  'Order Received': 'New Order',
+  'Brewing / Preparing': 'Preparing',
+  'Ready for Pickup': 'Ready for Pickup',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+  'New Order': 'New Order',
+  Confirmed: 'Confirmed',
+  Preparing: 'Preparing',
+};
+
+export function normalizeOrderStatus(value: unknown): OrderStatus {
+  return STATUS_ALIASES[String(value ?? '')] ?? 'New Order';
+}
+
+function normalizeOptions(value: unknown): CustomizationOptions {
+  const raw = (value && typeof value === 'object' ? value : {}) as ApiRow;
+  const size = raw.size === 'Medium' || raw.size === 'Large' ? raw.size : 'Small';
+  const temperature = raw.temperature === 'Iced' ? 'Iced' : 'Hot';
+  const milk = raw.milk === 'Skim' || raw.milk === 'Oat' || raw.milk === 'Almond' || raw.milk === 'Soy' ? raw.milk : 'Whole';
+  const sweetness = raw.sweetness === '0%' || raw.sweetness === '25%' || raw.sweetness === '75%' || raw.sweetness === '100%' ? raw.sweetness : '50%';
+  const addons = Array.isArray(raw.addons) ? raw.addons.map(String) : [];
+  const specialInstructions = String(raw.specialInstructions ?? raw.note ?? '');
+  return { size, temperature, milk, sweetness, addons, specialInstructions };
+}
+
+export function normalizeApiOrder(raw: ApiRow): Order {
+  const rawItems = Array.isArray(raw.items) ? raw.items as ApiRow[] : [];
+  const items: CartItem[] = rawItems.map((item, index) => {
+    const options = normalizeOptions(item.options);
+    const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+    return {
+      lineId: String(item.lineId ?? item.id ?? `line_${index}`),
+      itemId: String(item.itemId ?? item.productId ?? ''),
+      name: String(item.name ?? 'Item'),
+      price: Number(item.price ?? unitPrice),
+      image: String(item.image ?? ''),
+      quantity: Number(item.quantity ?? 1),
+      isDrink: Boolean(item.isDrink ?? (item.options as ApiRow | undefined)?.isDrink),
+      customizable: Boolean(item.customizable ?? (item.options as ApiRow | undefined)?.customizable ?? true),
+      options,
+      unitPrice,
+    };
+  });
+  const paymentMethod = raw.paymentMethod === 'QR' || raw.paymentMethod === 'Card' ? raw.paymentMethod : 'Counter';
+  const paymentStatus = raw.paymentStatus === 'Paid' || raw.paymentStatus === 'Failed' ? raw.paymentStatus : 'Pending';
+  return {
+    id: String(raw.id ?? ''),
+    code: String(raw.code ?? ''),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+    status: normalizeOrderStatus(raw.status),
+    orderType: raw.orderType === 'Dine-In' ? 'Dine-In' : 'Pickup',
+    customerName: String(raw.customerName ?? ''),
+    contact: String(raw.contact ?? ''),
+    pickupTime: String(raw.pickupTime ?? ''),
+    tableNumber: raw.tableNumber ? String(raw.tableNumber) : undefined,
+    paymentId: String(raw.paymentId ?? ''),
+    paymentMethod,
+    paymentStatus,
+    paymentLabel: raw.paymentLabel ? String(raw.paymentLabel) : undefined,
+    paidAt: raw.paidAt ? String(raw.paidAt) : null,
+    items,
+    subtotal: Number(raw.subtotal ?? 0),
+    discount: Number(raw.discount ?? 0),
+    promoCode: raw.promoCode ? String(raw.promoCode) : undefined,
+    tax: Number(raw.tax ?? 0),
+    total: Number(raw.total ?? 0),
+  };
+}
+
+export function paymentFromOrder(order: Order): PaymentRecord {
+  return {
+    paymentId: order.paymentId,
+    method: order.paymentMethod,
+    amount: order.total,
+    currency: 'USD',
+    status: order.paymentStatus,
+    paidAt: order.paymentStatus === 'Paid' ? order.paidAt ?? order.createdAt : null,
+    createdAt: order.createdAt,
+    label: order.paymentLabel ?? (order.paymentMethod === 'QR' ? 'Digital Wallet (QR)' : order.paymentMethod === 'Card' ? 'Credit / Debit Card' : 'Pay at Counter'),
+  };
 }

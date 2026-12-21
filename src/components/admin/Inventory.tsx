@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 import { adminApi } from '../../lib/api';
 import type { ApiRow, ApiProduct } from '../../lib/api';
-import { useAdminResource } from './useAdminResource';
+import { invalidateAdminResources, useAdminResource } from './useAdminResource';
 import { AdminCard, EmptyState, ErrorState, Field, Input, LoadingState, PrimaryButton, SectionTitle, Select, StatusBadge, TextArea, fmtDate } from './ui';
 
 export function InventoryPanel() {
@@ -10,7 +10,7 @@ export function InventoryPanel() {
   const { data: history, loading: hLoading, refetch: refetchHistory } = useAdminResource('inventory-history', () => adminApi.inventoryHistory());
   const { data: allProducts } = useAdminResource('inventory-products', () => adminApi.products());
 
-  const lowStock = Array.isArray(data?.lowStockProducts) ? data!.lowStockProducts as ApiProduct[] : Array.isArray(data?.products) ? data!.products as ApiProduct[] : [];
+  const lowStock = Array.isArray(data?.items) ? data!.items as ApiProduct[] : Array.isArray(data?.lowStockProducts) ? data!.lowStockProducts as ApiProduct[] : Array.isArray(data?.products) ? data!.products as ApiProduct[] : [];
   const productOptions = (allProducts?.products ?? []) as ApiProduct[];
   const adjustments = Array.isArray(history?.adjustments) ? history!.adjustments as ApiRow[] : Array.isArray(history?.history) ? history!.history as ApiRow[] : [];
 
@@ -34,7 +34,7 @@ export function InventoryPanel() {
       await adminApi.adjustInventory({ productId, delta: Number(delta), reason: reason.trim() });
       setDelta(''); setReason('');
       setSuccess('Inventory adjusted.');
-      await Promise.all([refetch(), refetchHistory()]);
+      invalidateAdminResources();
     } catch (e) {
       setServerError(e instanceof Error ? e.message : 'Failed to adjust inventory.');
     } finally { setSaving(false); }

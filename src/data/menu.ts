@@ -1,6 +1,6 @@
 import type { Product } from '../types';
 
-export const SEED_PRODUCTS: Product[] = [
+const BASE_SEED_PRODUCTS: Product[] = [
   {
     id: 'espresso-signature',
     name: 'Signature Espresso',
@@ -334,3 +334,125 @@ export const SEED_PRODUCTS: Product[] = [
     popularity: 91,
   },
 ];
+
+export const SEED_CATEGORY_TRANSLATIONS: Record<string, { nameKm: string; descriptionKm: string }> = {
+  Espresso: {
+    nameKm: 'អេស្ព្រេសូ',
+    descriptionKm: 'ជម្រើសអេស្ព្រេសូ រៀបចំយ៉ាងយកចិត្តទុកដាក់។',
+  },
+  'Pour Over': {
+    nameKm: 'កាហ្វេចាក់តម្រង',
+    descriptionKm: 'កាហ្វេចាក់ដោយដៃ ដើម្បីបង្ហាញរសជាតិឆ្ងាញ់ៗរបស់គ្រាប់កាហ្វេនីមួយៗ។',
+  },
+  'Cold Brew': {
+    nameKm: 'កាហ្វេជ្រាបត្រជាក់',
+    descriptionKm: 'កាហ្វេជ្រាបត្រជាក់យឺតៗ រលោង និងស្រស់ថ្លា។',
+  },
+  'Matcha & Tea': {
+    nameKm: 'ម៉ាត់ឆា និងតែ',
+    descriptionKm: 'ម៉ាត់ឆា និងតែគុណភាពខ្ពស់ រៀបចំដោយយកចិត្តទុកដាក់។',
+  },
+  Pastries: {
+    nameKm: 'នំ',
+    descriptionKm: 'នំស្រស់ៗ ដុតនៅហាងរៀងរាល់ថ្ងៃ។',
+  },
+};
+
+export const SEED_PRODUCT_TRANSLATIONS: Record<string, Pick<Product, 'nameKm' | 'descriptionKm' | 'tastingNotesKm'>> = {
+  'espresso-signature': {
+    nameKm: 'អេស្ព្រេសូពិសេស',
+    descriptionKm: 'អេស្ព្រេសូពីរស្វីតប្រចាំហាង ដែលដងយឺតៗ ឱ្យរសជាតិក្រាស់ និងក្រោយរសជាតិការ៉ាមែលផ្អែមល្មម។',
+    tastingNotesKm: 'ឆុកគោលេតខ្មៅ ការ៉ាមែល គ្រាប់ហាសិលរបោយ',
+  },
+  'oat-latte': {
+    nameKm: 'ឡាតេអូតសូត្រ',
+    descriptionKm: 'ទឹកដោះគោអូតចំហុយសូត្រចាក់លើអេស្ព្រេសូដ៏សម្បូរ។ ផ្តល់អារម្មណ៍កក់ក្តៅ មានតុល្យភាព និងផ្អែមធម្មជាតិ។',
+    tastingNotesKm: 'អូតរបោយ ស្ករត្នោត កាកាវស្រាល',
+  },
+  cappuccino: {
+    nameKm: 'កាពុចស៊ីណូបុរាណ',
+    descriptionKm: 'អេស្ព្រេសូ ទឹកដោះគោចំហុយ និងពពុះទឹកដោះគោស្រាល ក្នុងបរិមាណស្មើគ្នា។ រសជាតិបុរាណដែលធ្វើបានល្អឥតខ្ចោះ។',
+    tastingNotesKm: 'កាកាវ នំបុ័ង រសជាតិក្រែម',
+  },
+  'flat-white': {
+    nameKm: 'ហាន់នីហ្វ្លាតវៃ',
+    descriptionKm: 'ឡាតេស្នោសូត្រលាយជាមួយទឹកឃ្មុំផ្កាព្រៃ និងរីស្ត្រេតតូពីរ សម្រាប់រសជាតិជ្រៅ។',
+    tastingNotesKm: 'ទឹកឃ្មុំផ្កាព្រៃ ផ្លែឈើ ក្រែម',
+  },
+  mocha: {
+    nameKm: 'ម៉ូកាខ្មៅ',
+    descriptionKm: 'សូកូឡាពីគ្រាប់កាហ្វេតែមួយប្រភព រលាយក្នុងអេស្ព្រេសូ បន្ថែមទឹកដោះគោសូត្រ។ ឈ្ងុយឆ្ងាញ់ តែមិនផ្អែមពេក។',
+    tastingNotesKm: 'សូកូឡាល្វឹង អេស្ព្រេសូ វ៉ានីឡា',
+  },
+  'pour-over-ethiopia': {
+    nameKm: 'កាហ្វេចាក់តម្រង អេត្យូពី គូជី',
+    descriptionKm: 'ចាក់ដោយដៃ ដើម្បីលើករសជាតិផ្កាដ៏ឆ្ងាញ់ និងរសជាតិក្រូចឆ្មារស្រស់។ កាហ្វេរលោង និងភ្លឺថ្លា។',
+    tastingNotesKm: 'ផ្កាម្លិះ ប៊ឺហ្គាម៉ុត ផ្លែ peach ទុំ',
+  },
+  'pour-over-colombia': {
+    nameKm: 'កាហ្វេចាក់តម្រង កូឡុំប៊ី ហ៊ុយឡា',
+    descriptionKm: 'កាហ្វេចាក់តម្រងដែលមានតុល្យភាព ផ្អែមល្មម រលោងក្នុងមាត់ និងបញ្ចប់ដោយរសជាតិផ្លែឈើក្រហម។ ពេញនិយមខ្លាំង។',
+    tastingNotesKm: 'ផ្លែប៉ោមក្រហម ប៉ាណេឡា សូកូឡាទឹកដោះគោ',
+  },
+  'cold-brew': {
+    nameKm: 'កាហ្វេជ្រាបត្រជាក់បុរាណ',
+    descriptionKm: 'ជ្រាបរយៈពេល 18 ម៉ោង ឱ្យរសជាតិរលោង អាស៊ីតទាប ជាមួយក្លិនសូកូឡាជ្រៅ និងបញ្ចប់ស្អាត។',
+    tastingNotesKm: 'កាកាវ ម៉ូឡាស រសជាតិរលោង',
+  },
+  'cold-brew-tonic': {
+    nameKm: 'កាហ្វេជ្រាបត្រជាក់ តូនិក',
+    descriptionKm: 'ទឹកតូនិកពពុះជាមួយកាហ្វេជ្រាបត្រជាក់ពិសេសរបស់ហាង លើទឹកកក បន្ថែមសំបកក្រូចឆ្មារបន្តិច។',
+    tastingNotesKm: 'សំបកក្រូចឆ្មារ គីនីន ឆេរីខ្មៅ',
+  },
+  'vanilla-sweet-cream-cold-brew': {
+    nameKm: 'កាហ្វេជ្រាបត្រជាក់ ក្រែមផ្អែមវ៉ានីឡា',
+    descriptionKm: 'កាហ្វេជ្រាបត្រជាក់ប្រចាំហាង ពីលើដោយក្រែមផ្អែមវ៉ានីឡាធ្វើផ្ទាល់នៅហាង។ រលោង និងស្រស់ថ្លា។',
+    tastingNotesKm: 'គ្រាប់វ៉ានីឡា ក្រែម កាកាវខ្មៅ',
+  },
+  'matcha-latte': {
+    nameKm: 'ម៉ាត់ឆាឡាតេកម្រិតពិធីការ',
+    descriptionKm: 'ម៉ាត់ឆាកម្រិតពិធីការ កិនដោយថ្ម វាយជាមួយទឹកដោះគោតាមជម្រើសរបស់អ្នក។ រសជាតិដី និងរស់រវើក។',
+    tastingNotesKm: 'អ៊ុម៉ាមី ស្មៅផ្អែម រសជាតិក្រែម',
+  },
+  'hojicha-latte': {
+    nameKm: 'ហូជីឆាឡាតេរបោយ',
+    descriptionKm: 'តែបៃតងជប៉ុនរបោយ ជាមួយរសជាតិគ្រាប់របោយ និងកក់ក្តៅធម្មជាតិ។ កាហ្វេអ៊ីនទាប តែផ្តល់ភាពស្រួលខ្លាំង។',
+    tastingNotesKm: 'គ្រាប់របោយ ការ៉ាមែល គ្រាប់ធញ្ញជាតិរបោយ',
+  },
+  'chai-latte': {
+    nameKm: 'ឆាយឡាតេប្រចាំហាង',
+    descriptionKm: 'ល្បាយតែអាសាម ខ្ញីស្រស់ ក្រវាញ និងគ្រឿងទេសកម្តៅ ដែលដាំស្រួយៗ លាយជាមួយទឹកដោះគោចំហុយ។',
+    tastingNotesKm: 'ក្រវាញ ខ្ញី ស្លឹកឈើ តែខ្មៅ',
+  },
+  'butter-croissant': {
+    nameKm: 'គ្រួសង់ប៊ឺ',
+    descriptionKm: 'ស្រទាប់ស្តើងៗ ធ្វើដោយដៃរៀងរាល់ព្រឹកជាមួយប៊ឺបារាំង។ រលាំង មាសសុទ្ធ និងស្រាលខ្លាំង។',
+    tastingNotesKm: 'ប៊ឺ ស្រទាប់របោយ អំបិលស្រាល',
+  },
+  'almond-croissant': {
+    nameKm: 'គ្រួសង់សណ្តែកអាល់ម៉ុន',
+    descriptionKm: 'គ្រួសង់ដុតពីរដង បំពេញដោយក្រែមអាល់ម៉ុន និងបន្ថែមសណ្តែកអាល់ម៉ុនរបោយ និងស្ករម្សៅ។',
+    tastingNotesKm: 'សណ្តែកអាល់ម៉ុនរបោយ វ៉ានីឡា នំប៊ឺ',
+  },
+  'banana-bread': {
+    nameKm: 'នំបុ័ងចេកគ្រាប់វ៉លណាត់',
+    descriptionKm: 'នំបុ័ងចេកសើមៗ ឈ្ងុយគ្រឿងទេស ដុតនៅហាង ជាមួយគ្រាប់វ៉លណាត់របោយ និងស្រទាប់កំពូលប្រេះស្អាត។',
+    tastingNotesKm: 'ចេកទុំ ប៊ឺត្នោត គ្រាប់វ៉លណាត់',
+  },
+  'lemon-loaf': {
+    nameKm: 'នំបុ័ងក្រូចឆ្មារប្រេងអូលីវ',
+    descriptionKm: 'ភ្លឺថ្លា ទន់ និងលាបស្ករស្រាល។ ធ្វើពីប្រេងអូលីវព្រលឹងបរិសុទ្ធ និងសំបកក្រូចឆ្មារស្រស់។',
+    tastingNotesKm: 'សំបកក្រូចឆ្មារ ប្រេងអូលីវ ស្ករវ៉ានីឡា',
+  },
+  'cinnamon-roll': {
+    nameKm: 'នំវិលស្លឹកឈើ ក្រវាញ',
+    descriptionKm: 'នំវិលទន់ល្មើយ រមួលជាមួយស្លឹកឈើ និងក្រវាញ ពីលើដោយក្រែមឈីសជូរផ្អែម។',
+    tastingNotesKm: 'ក្រវាញ ស្ករត្នោត ឈីសក្រែម',
+  },
+};
+
+export const SEED_PRODUCTS: Product[] = BASE_SEED_PRODUCTS.map((product) => ({
+  ...product,
+  ...SEED_PRODUCT_TRANSLATIONS[product.id],
+  categoryNameKm: SEED_CATEGORY_TRANSLATIONS[product.category]?.nameKm ?? '',
+}));

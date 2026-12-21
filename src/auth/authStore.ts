@@ -13,6 +13,7 @@ interface AuthState {
   login: (input: LoginInput) => Promise<AuthSession>;
   register: (input: RegisterInput) => Promise<AuthSession>;
   logout: () => Promise<void>;
+  updateUser: (patch: Partial<AuthSession['user']>) => void;
   clearError: () => void;
 }
 
@@ -69,6 +70,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     } finally {
       set({ session: null, user: null, loading: false });
     }
+  },
+
+  updateUser: (patch) => {
+    set((state) => {
+      if (!state.user) return {};
+      const user = { ...state.user, ...patch };
+      return { user, session: state.session ? { ...state.session, user } : state.session };
+    });
   },
 
   clearError: () => set({ error: null }),
