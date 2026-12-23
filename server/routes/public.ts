@@ -194,6 +194,28 @@ export function publicRouter(): Router {
       });
     }
 
+    // Validate the combined demand. A cart can contain the same product more
+    // than once (for example, separate sizes), so checking each line alone can
+    // otherwise allow an order to oversell stock.
+    const productDemand = new Map<string, { quantity: number; stock: number; name: string }>();
+    const variantDemand = new Map<string, { quantity: number; stock: number; name: string; variantName: string }>();
+    for (const item of pricedItems) {
+      const product = productDemand.get(item.productId) ?? { quantity: 0, stock: item.productStock, name: item.name };
+      product.quantity += item.quantity;
+      productDemand.set(item.productId, product);
+      if (item.variantId && item.variantStock != null) {
+        const variant = variantDemand.get(item.variantId) ?? { quantity: 0, stock: item.variantStock, name: item.name, variantName: item.variantName };
+        variant.quantity += item.quantity;
+        variantDemand.set(item.variantId, variant);
+      }
+    }
+    for (const demand of productDemand.values()) {
+      if (demand.quantity > demand.stock) throw new HttpError(409, `${demand.name} does not have enough stock.`);
+    }
+    for (const demand of variantDemand.values()) {
+      if (demand.quantity > demand.stock) throw new HttpError(409, `${demand.name} (${demand.variantName}) does not have enough stock.`);
+    }
+
     const subtotal = Math.round(pricedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) * 100) / 100;
     const promoResult = input.promoCode ? evaluatePromo(db, input.promoCode, subtotal) : null;
     const discount = promoResult?.discount ?? 0;
@@ -270,16 +292,17 @@ export function publicRouter(): Router {
         INSERT INTO inventory_adjustments (id, product_id, variant_id, delta, previous_qty, new_qty, reason, actor_id, actor_name, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'Customer', ?)
       `);
-      for (const item of pricedItems) {
-        const newProductStock = item.productStock - item.quantity;
+      for (const [productId, demand] of productDemand) {
+        const newProductStock = demand.stock - demand.quantity;
         db.prepare('UPDATE products SET stock_qty = ?, is_available = CASE WHEN ? = 0 THEN 0 ELSE is_available END, updated_at = ? WHERE id = ?')
-          .run(newProductStock, newProductStock, timestamp, item.productId);
-        adjust.run(newId('inv'), item.productId, null, -item.quantity, item.productStock, newProductStock, `Order ${code}`, timestamp);
-        if (item.variantId && item.variantStock != null) {
-          const newVariantStock = item.variantStock - item.quantity;
-          db.prepare('UPDATE product_variants SET stock_qty = ? WHERE id = ?').run(newVariantStock, item.variantId);
-          adjust.run(newId('inv'), item.productId, item.variantId, -item.quantity, item.variantStock, newVariantStock, `Order ${code}`, timestamp);
-        }
+          .run(newProductStock, newProductStock, timestamp, productId);
+        adjust.run(newId('inv'), productId, null, -demand.quantity, demand.stock, newProductStock, `Order ${code}`, timestamp);
+      }
+      for (const [variantId, demand] of variantDemand) {
+        const newVariantStock = demand.stock - demand.quantity;
+        db.prepare('UPDATE product_variants SET stock_qty = ? WHERE id = ?').run(newVariantStock, variantId);
+        const productId = pricedItems.find((item) => item.variantId === variantId)!.productId;
+        adjust.run(newId('inv'), productId, variantId, -demand.quantity, demand.stock, newVariantStock, `Order ${code}`, timestamp);
       }
 
       if (promoResult) db.prepare('UPDATE promo_codes SET used_count = used_count + 1 WHERE id = ?').run(promoResult.promo.id);

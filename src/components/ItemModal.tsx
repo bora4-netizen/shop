@@ -4,12 +4,15 @@ import { useStore } from '../store';
 import { ADDON_OPTIONS, ADDON_PRICES, MILK_PRICES, SIZE_PRICES, calcUnitPrice, formatPrice } from '../utils';
 import type { CustomizationOptions, DrinkTemp, Milk, Size, Sweetness } from '../types';
 import { useLockBodyScroll } from '../hooks';
+import { useTranslation } from 'react-i18next';
 
 const SIZES: Size[] = ['Small', 'Medium', 'Large'];
 const SWEETNESS: Sweetness[] = ['0%', '25%', '50%', '75%', '100%'];
 const MILKS: Milk[] = ['Whole', 'Skim', 'Oat', 'Almond', 'Soy'];
 
 export function ItemModal() {
+  const { t, i18n } = useTranslation();
+  const khmer = i18n.resolvedLanguage?.startsWith('km') || i18n.language.startsWith('km');
   const item = useStore((s) => s.activeModalItem);
   const editingLineId = useStore((s) => s.editingLineId);
   const cart = useStore((s) => s.cart);
@@ -75,6 +78,10 @@ export function ItemModal() {
 
   if (!item) return null;
 
+  const displayName = khmer ? (item.nameKm || item.name) : item.name;
+  const displayDescription = khmer ? (item.descriptionKm || item.description) : item.description;
+  const displayCategory = khmer ? (item.categoryNameKm || item.category) : item.category;
+
   const toggleAddon = (a: string) => {
     setAddons((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   };
@@ -112,12 +119,12 @@ export function ItemModal() {
           <div className="relative min-h-[260px] bg-[#EDE3D6] dark:bg-[#2A221D] md:min-h-full">
             {imgError ? (
               <div className="flex h-full min-h-[260px] w-full items-center justify-center bg-gradient-to-br from-[#EDE3D6] dark:from-[#2A221D] to-[#D9CABB] dark:to-[#3A2F26]">
-                <span className="font-serif text-2xl text-[#8A7A6A] dark:text-[#A89888]">{item.name}</span>
+                <span className="font-serif text-2xl text-[#8A7A6A] dark:text-[#A89888]">{displayName}</span>
               </div>
             ) : (
               <img
                 src={item.image}
-                alt={item.name}
+                alt={displayName}
                 onError={() => setImgError(true)}
                 className="h-full w-full object-cover"
               />
@@ -127,19 +134,19 @@ export function ItemModal() {
 
           {/* Details */}
           <div className="flex flex-col p-6 sm:p-7 md:max-h-[88vh] md:overflow-y-auto">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B46535] dark:text-[#D4895A]">{item.category}</p>
-            <h2 className="mt-2 font-serif text-3xl font-semibold leading-tight text-[#2B1E16] dark:text-[#F5EEE6]">{item.name}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">{item.description}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B46535] dark:text-[#D4895A]">{displayCategory}</p>
+            <h2 className="mt-2 font-serif text-3xl font-semibold leading-tight text-[#2B1E16] dark:text-[#F5EEE6]">{displayName}</h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">{displayDescription}</p>
 
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#6F5B4B] dark:text-[#CFC0B0]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0E8DC] dark:bg-[#241D18] px-3 py-1">
                 <Leaf className="h-3.5 w-3.5 text-[#7A8F5E] dark:text-[#9DC18A]" />
-                Notes: <span className="italic text-[#5A4A3C] dark:text-[#D8CABB]">{item.tastingNotes}</span>
+                {t('modal_notes')} <span className="italic text-[#5A4A3C] dark:text-[#D8CABB]">{khmer ? (item.tastingNotesKm || item.tastingNotes) : item.tastingNotes}</span>
               </span>
               {item.isDrink && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0E8DC] dark:bg-[#241D18] px-3 py-1">
                   <Flame className="h-3.5 w-3.5 text-[#B46535] dark:text-[#D4895A]" />
-                  Caffeine: {item.caffeineLevel}{item.caffeineMg ? ` (${item.caffeineMg} mg)` : ''}
+                  {t('modal_caffeine')} {t(`caffeine_${item.caffeineLevel.toLowerCase()}`)}{item.caffeineMg ? ` (${item.caffeineMg} mg)` : ''}
                 </span>
               )}
             </div>
@@ -147,7 +154,7 @@ export function ItemModal() {
             {item.allergens.length > 0 && (
               <div className="mt-3 flex items-start gap-2 text-xs text-[#8A6A5A] dark:text-[#B9AA9A]">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Contains: {item.allergens.join(', ')}</span>
+                <span>{t('modal_contains')} {item.allergens.map((allergen) => t(`allergen_${allergen.toLowerCase().replaceAll(' ', '_')}`)).join(', ')}</span>
               </div>
             )}
 
@@ -158,15 +165,15 @@ export function ItemModal() {
               {showDrinkOptions && (
                 <>
                   {/* Size */}
-                  <Field label="Size">
+                  <Field label={t('modal_size')}>
                     <div className="flex flex-wrap gap-2">
                       {SIZES.map((s) => (
                         <OptionPill
                           key={s}
                           active={size === s}
                           onClick={() => setSize(s)}
-                          label={s}
-                          sub={SIZE_PRICES[s] > 0 ? `+${formatPrice(SIZE_PRICES[s])}` : 'Base'}
+                          label={t(`option_${s.toLowerCase()}`)}
+                          sub={SIZE_PRICES[s] > 0 ? `+${formatPrice(SIZE_PRICES[s])}` : t('modal_base')}
                         />
                       ))}
                     </div>
@@ -174,31 +181,31 @@ export function ItemModal() {
 
                   {/* Temperature */}
                   {availableTemps.length > 1 && (
-                    <Field label="Temperature">
+                    <Field label={t('modal_temperature')}>
                       <div className="flex flex-wrap gap-2">
-                        {availableTemps.map((t) => (
-                          <OptionPill key={t} active={temp === t} onClick={() => setTemp(t)} label={t} />
+                        {availableTemps.map((temperature) => (
+                          <OptionPill key={temperature} active={temp === temperature} onClick={() => setTemp(temperature)} label={t(`option_${temperature.toLowerCase()}`)} />
                         ))}
                       </div>
                     </Field>
                   )}
                   {availableTemps.length === 1 && (
-                    <Field label="Temperature">
-                      <p className="text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">Served {availableTemps[0].toLowerCase()}.</p>
+                    <Field label={t('modal_temperature')}>
+                      <p className="text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">{t('modal_served_temp', { temp: t(`option_${availableTemps[0].toLowerCase()}`).toLowerCase() })}</p>
                     </Field>
                   )}
 
                   {showCustomizations && (
                     <>
                       {/* Milk */}
-                      <Field label="Milk">
+                      <Field label={t('modal_milk')}>
                         <div className="flex flex-wrap gap-2">
                           {MILKS.map((m) => (
                             <OptionPill
                               key={m}
                               active={milk === m}
                               onClick={() => setMilk(m)}
-                              label={m}
+                              label={t(`option_milk_${m.toLowerCase()}`)}
                               sub={MILK_PRICES[m] > 0 ? `+${formatPrice(MILK_PRICES[m])}` : undefined}
                             />
                           ))}
@@ -206,21 +213,21 @@ export function ItemModal() {
                       </Field>
 
                       {/* Sweetness */}
-                      <Field label="Sweetness">
+                      <Field label={t('modal_sweetness')}>
                         <div className="flex flex-wrap gap-2">
                           {SWEETNESS.map((s) => (
                             <OptionPill
                               key={s}
                               active={sweetness === s}
                               onClick={() => setSweetness(s)}
-                              label={s === '0%' ? '0% (Unsweetened)' : s}
+                              label={s === '0%' ? t('option_unsweetened') : t('option_sweetness_value', { value: s })}
                             />
                           ))}
                         </div>
                       </Field>
 
                       {/* Add-ons */}
-                      <Field label="Add-ons">
+                      <Field label={t('modal_addons')}>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {ADDON_OPTIONS.map((a) => {
                             const checked = addons.includes(a);
@@ -237,7 +244,7 @@ export function ItemModal() {
                                   onChange={() => toggleAddon(a)}
                                   className="h-4 w-4 rounded border-[#CDBBA6] dark:border-[#5A4A3E] text-[#B46535] dark:text-[#D4895A] accent-[#B46535]"
                                 />
-                                <span className="flex-1">{a}</span>
+                                <span className="flex-1">{t(`addon_${a.toLowerCase().replaceAll(' ', '_')}`)}</span>
                                 <span className="text-xs text-[#8A7A6A] dark:text-[#A89888]">+{formatPrice(ADDON_PRICES[a])}</span>
                               </label>
                             );
@@ -250,14 +257,14 @@ export function ItemModal() {
               )}
 
               {/* Special instructions */}
-              <Field label="Special instructions" optional>
+              <Field label={t('modal_special_instructions')} optional>
                 <div>
                   <input
                     type="text"
                     value={note}
                     onChange={(e) => setNote(e.target.value.slice(0, 100))}
                     maxLength={100}
-                    placeholder={showDrinkOptions ? 'e.g. light ice, extra hot...' : 'Any special request...'}
+                    placeholder={t(showDrinkOptions ? 'modal_instructions_placeholder_drink' : 'modal_instructions_placeholder_other')}
                     className="w-full rounded-xl border border-[#E0D3C3] dark:border-[#3A2F26] bg-white/60 dark:bg-[#1B1613]/60 px-4 py-3 text-sm text-[#2B1E16] dark:text-[#F5EEE6] placeholder:text-[#A89A8A] dark:placeholder:text-[#8A7E72] focus:border-[#B46535] dark:focus:border-[#D4895A]"
                   />
                   <p className="mt-1.5 text-right text-[11px] text-[#9A8C7C] dark:text-[#9A8E80]">{note.length}/100</p>
@@ -271,7 +278,7 @@ export function ItemModal() {
                 <button
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#2B1E16] dark:text-[#F5EEE6] hover:bg-[#F5EFE7] dark:hover:bg-[#221C18] disabled:opacity-40"
-                  aria-label="Decrease quantity"
+                  aria-label={t('modal_decrease_qty')}
                   disabled={qty <= 1}
                 >
                   <Minus className="h-4 w-4" />
@@ -280,7 +287,7 @@ export function ItemModal() {
                 <button
                   onClick={() => setQty((q) => Math.min(20, q + 1))}
                   className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#2B1E16] dark:text-[#F5EEE6] hover:bg-[#F5EFE7] dark:hover:bg-[#221C18] disabled:opacity-40"
-                  aria-label="Increase quantity"
+                  aria-label={t('modal_increase_qty')}
                   disabled={qty >= 20}
                 >
                   <Plus className="h-4 w-4" />
@@ -291,7 +298,7 @@ export function ItemModal() {
                 disabled={!item.inStock}
                 className="flex-1 rounded-full bg-[#B46535] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(180,101,53,0.22)] transition hover:-translate-y-0.5 hover:bg-[#9A5230] dark:hover:bg-[#C9723F] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
               >
-                {item.inStock ? (editingLine ? 'Update Item' : 'Add to Cart') : 'Out of Stock'}{item.inStock ? ` — ${formatPrice(total)}` : ''}
+                {item.inStock ? (editingLine ? t('modal_update_item') : t('modal_add_to_cart')) : t('modal_out_of_stock')}{item.inStock ? ` — ${formatPrice(total)}` : ''}
               </button>
             </div>
           </div>
@@ -302,11 +309,12 @@ export function ItemModal() {
 }
 
 function Field({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) {
+  const { t } = useTranslation();
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
         <span className="text-sm font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{label}</span>
-        {optional && <span className="text-xs text-[#9A8C7C] dark:text-[#9A8E80]">(optional)</span>}
+        {optional && <span className="text-xs text-[#9A8C7C] dark:text-[#9A8E80]">{t('optional')}</span>}
       </div>
       {children}
     </div>

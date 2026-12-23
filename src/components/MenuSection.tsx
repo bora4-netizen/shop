@@ -3,19 +3,15 @@ import { Search, X, Heart, Plus, SlidersHorizontal, Coffee, Ban } from 'lucide-r
 import type { MenuItem } from '../types';
 import { useStore } from '../store';
 import { formatPrice, defaultOptionsFor } from '../utils';
+import { useTranslation } from 'react-i18next';
 
 type FilterTag = 'Iced' | 'Hot' | 'Vegan' | 'Dairy-Free' | 'Gluten-Free' | 'Best Seller';
 const FILTER_TAGS: FilterTag[] = ['Iced', 'Hot', 'Vegan', 'Dairy-Free', 'Gluten-Free', 'Best Seller'];
 
 type SortKey = 'featured' | 'price-asc' | 'price-desc' | 'popularity';
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-  { value: 'featured', label: 'Featured' },
-  { value: 'price-asc', label: 'Price: Low to High' },
-  { value: 'price-desc', label: 'Price: High to Low' },
-  { value: 'popularity', label: 'Popularity' },
-];
-
 export function MenuSection() {
+  const { t, i18n } = useTranslation();
+  const khmer = i18n.resolvedLanguage?.startsWith('km') || i18n.language.startsWith('km');
   const [categoryId, setCategoryId] = useState('all');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<FilterTag[]>([]);
@@ -35,7 +31,7 @@ export function MenuSection() {
     if (categories.length > 0) {
       for (const category of categories) {
         if (category.name && category.name.toLowerCase() !== 'all') {
-          options.push({ id: category.id, name: category.name });
+          options.push({ id: category.id, name: khmer ? (category.nameKm || category.name) : category.name });
         }
       }
       return options;
@@ -48,7 +44,7 @@ export function MenuSection() {
       options.push({ id: `name:${name}`, name });
     }
     return options;
-  }, [categories, products]);
+  }, [categories, products, khmer]);
 
   const activeCategory = categoryOptions.find((c) => c.id === categoryId) ?? categoryOptions[0];
   const isFilteredCategory = activeCategory.id !== 'all';
@@ -70,11 +66,15 @@ export function MenuSection() {
     if (favoritesOnly) items = items.filter((i) => favorites.includes(i.id));
     if (activeCategory.id !== 'all') {
       const selectedId = activeCategory.id;
-      const selectedName = activeCategory.name.trim().toLowerCase();
+      const selected = categoryOptions.find((category) => category.id === selectedId);
+      const selectedNames = new Set([selected?.name, categories.find((category) => category.id === selectedId)?.name]
+        .filter((name): name is string => Boolean(name))
+        .map((name) => name.trim().toLowerCase()));
       items = items.filter(
         (i) =>
           (Boolean(i.categoryId) && i.categoryId === selectedId) ||
-          i.category.trim().toLowerCase() === selectedName,
+          selectedNames.has(i.category.trim().toLowerCase()) ||
+          selectedNames.has((i.categoryNameKm ?? '').trim().toLowerCase()),
       );
     }
     if (query.trim()) {
@@ -128,14 +128,14 @@ export function MenuSection() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.28em] text-[#B46535] dark:text-[#D4895A]">
             <span className="inline-block h-px w-6 bg-[#B46535]" />
-            The Menu
+            {t('menu_eyebrow')}
             <span className="inline-block h-px w-6 bg-[#B46535]" />
           </p>
           <h2 className="mt-5 font-serif text-4xl font-semibold tracking-tight text-[#2B1E16] dark:text-[#F5EEE6] sm:text-5xl">
-            Crafted for every mood
+            {t('menu_title')}
           </h2>
           <p className="mx-auto mt-4 max-w-lg text-[0.98rem] leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">
-            From bold espresso to slow-steeped cold brew, every cup is made with intention and the finest seasonal beans.
+            {t('menu_description')}
           </p>
         </div>
 
@@ -143,13 +143,13 @@ export function MenuSection() {
           <div className="mx-auto mt-8 flex max-w-lg items-center justify-between gap-4 rounded-xl border border-[#E8D7C8] dark:border-[#3A2F26] bg-[#F7F0E7] dark:bg-[#1E1916] px-4 py-3">
             <p className="flex items-center gap-2 text-sm text-[#2B1E16] dark:text-[#F5EEE6]">
               <Heart className="h-4 w-4 fill-[#B46535] text-[#B46535] dark:text-[#D4895A]" />
-              Showing your saved favorites
+              {t('menu_favorites_banner')}
             </p>
             <button
               onClick={() => setFavoritesOnly(false)}
               className="text-sm font-medium text-[#B46535] dark:text-[#D4895A] underline underline-offset-2 hover:text-[#9A5230] dark:hover:text-[#E09A6C]"
             >
-              Show all
+              {t('menu_show_all')}
             </button>
           </div>
         )}
@@ -162,15 +162,15 @@ export function MenuSection() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search drinks, flavors, notes..."
+                placeholder={t('menu_search_placeholder')}
                 className="w-full rounded-full border border-[#E0D3C3] dark:border-[#3A2F26] bg-[#FBF8F3] dark:bg-[#1B1613] py-3 pl-11 pr-10 text-sm text-[#2B1E16] dark:text-[#F5EEE6] placeholder:text-[#9A8C7C] dark:placeholder:text-[#8A7E72] transition focus:border-[#B46535] dark:focus:border-[#D4895A] focus:bg-white dark:focus:bg-[#1B1613]"
-                aria-label="Search menu"
+                aria-label={t('menu_search_aria')}
               />
               {query && (
                 <button
                   onClick={() => setQuery('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#6F5B4B] dark:text-[#CFC0B0] hover:bg-[#F0E8DC] dark:hover:bg-[#241D18]"
-                  aria-label="Clear search"
+                  aria-label={t('menu_clear_search')}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -180,20 +180,21 @@ export function MenuSection() {
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-2 text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">
                 <SlidersHorizontal className="h-4 w-4" />
-                <span className="hidden sm:inline">Sort by</span>
+                <span className="hidden sm:inline">{t('menu_sort_by')}</span>
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value as SortKey)}
                   className="rounded-full border border-[#E0D3C3] dark:border-[#3A2F26] bg-[#FBF8F3] dark:bg-[#1B1613] px-3 py-2.5 text-sm text-[#2B1E16] dark:text-[#F5EEE6] focus:border-[#B46535] dark:focus:border-[#D4895A]"
-                  aria-label="Sort menu"
+                  aria-label={t('menu_sort_aria')}
                 >
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
+                  <option value="featured">{t('sort_featured')}</option>
+                  <option value="price-asc">{t('sort_price_asc')}</option>
+                  <option value="price-desc">{t('sort_price_desc')}</option>
+                  <option value="popularity">{t('sort_popularity')}</option>
                 </select>
               </label>
               <span className="ml-auto text-sm text-[#8A7A6A] dark:text-[#A89888] md:ml-2">
-                {filtered.length} {filtered.length === 1 ? 'item' : 'items'}
+                {t(filtered.length === 1 ? 'menu_items_count_one' : 'menu_items_count_other', { count: filtered.length })}
               </span>
             </div>
           </div>
@@ -218,7 +219,7 @@ export function MenuSection() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#8A7A6A] dark:text-[#A89888]">Filter:</span>
+            <span className="mr-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#8A7A6A] dark:text-[#A89888]">{t('menu_filter')}</span>
             {FILTER_TAGS.map((f) => {
               const active = filters.includes(f);
               return (
@@ -231,7 +232,7 @@ export function MenuSection() {
                       : 'border-[#E0D3C3] dark:border-[#3A2F26] bg-transparent text-[#6F5B4B] dark:text-[#CFC0B0] hover:border-[#CDBBA6] dark:hover:border-[#5A4A3E] hover:text-[#2B1E16] dark:hover:text-[#F5EEE6]'
                   }`}
                 >
-                  {f}
+                  {t(({ 'Best Seller': 'tag_best_seller', Vegan: 'tag_vegan', 'Dairy-Free': 'tag_dairy_free', 'Gluten-Free': 'tag_gluten_free', Iced: 'tag_iced', Hot: 'tag_hot' } as const)[f])}
                 </button>
               );
             })}
@@ -240,7 +241,7 @@ export function MenuSection() {
                 onClick={resetAll}
                 className="ml-2 text-xs font-medium text-[#B46535] dark:text-[#D4895A] underline underline-offset-2 hover:text-[#9A5230] dark:hover:text-[#E09A6C]"
               >
-                Reset all
+                {t('menu_reset_all')}
               </button>
             )}
           </div>
@@ -251,15 +252,15 @@ export function MenuSection() {
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#EFE6D9] dark:bg-[#221C18] text-[#B46535] dark:text-[#D4895A]">
               <Coffee className="h-7 w-7" />
             </div>
-            <h3 className="mt-5 font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">Nothing matches</h3>
+            <h3 className="mt-5 font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{t('menu_empty_title')}</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">
-              We couldn't find anything for that search. Try adjusting your filters or explore a different category.
+              {t('menu_empty_description')}
             </p>
             <button
               onClick={resetAll}
               className="mt-6 rounded-full bg-[#2B1E16] dark:bg-[#B46535] px-6 py-2.5 text-sm font-medium text-[#FAF6F0] transition hover:bg-[#3A2A1F] dark:hover:bg-[#C9723F]"
             >
-              Reset Filters
+              {t('menu_reset_filters')}
             </button>
           </div>
         ) : (
@@ -294,6 +295,11 @@ function MenuCard({
   onQuickAdd: (e: React.MouseEvent) => void;
   onFavorite: (e: React.MouseEvent) => void;
 }) {
+  const { t, i18n } = useTranslation();
+  const khmer = i18n.resolvedLanguage?.startsWith('km') || i18n.language.startsWith('km');
+  const name = khmer ? (item.nameKm || item.name) : item.name;
+  const description = khmer ? (item.descriptionKm || item.description) : item.description;
+  const category = khmer ? (item.categoryNameKm || item.category) : item.category;
   const [imgError, setImgError] = useState(false);
   const out = !item.inStock;
   return (
@@ -312,13 +318,13 @@ function MenuCard({
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#EDE3D6] dark:from-[#2A221D] to-[#DDD0BE] dark:to-[#3A2F26]">
             <div className="text-center">
               <Coffee className="mx-auto h-10 w-10 text-[#B46535]/50 dark:text-[#D4895A]/50" />
-              <p className="mt-2 font-serif text-sm text-[#8A7A6A] dark:text-[#A89888]">{item.name}</p>
+              <p className="mt-2 font-serif text-sm text-[#8A7A6A] dark:text-[#A89888]">{name}</p>
             </div>
           </div>
         ) : (
           <img
             src={item.image}
-            alt={item.name}
+            alt={name}
             loading="lazy"
             onError={() => setImgError(true)}
             className={`h-full w-full object-cover transition-transform duration-500 ${out ? 'grayscale-[30%]' : 'group-hover:scale-[1.04]'}`}
@@ -329,24 +335,24 @@ function MenuCard({
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           {out && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#2B1E16]/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#FAF6F0] shadow-sm backdrop-blur">
-              <Ban className="h-3 w-3" /> Out of Stock
+              <Ban className="h-3 w-3" /> {t('out_of_stock')}
             </span>
           )}
           {!out && item.tags.includes('Best Seller') && (
             <span className="rounded-full bg-[#FAF6F0]/95 dark:bg-[#141110]/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#2B1E16] dark:text-[#F5EEE6] shadow-sm backdrop-blur">
-              Best Seller
+              {t('tag_best_seller')}
             </span>
           )}
           {!out && item.isDrink && item.defaultTemp === 'Iced' && (
             <span className="rounded-full bg-[#DCEBEF]/95 dark:bg-[#15303A]/95 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#3E6B78] dark:text-[#8FC7D4] shadow-sm backdrop-blur">
-              Iced
+              {t('tag_iced')}
             </span>
           )}
         </div>
 
         <button
           onClick={onFavorite}
-          aria-label={isFavorite ? `Remove ${item.name} from favorites` : `Save ${item.name} to favorites`}
+          aria-label={t(isFavorite ? 'favorite_remove_aria' : 'favorite_save_aria', { name })}
           aria-pressed={isFavorite}
           className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF6F0]/92 dark:bg-[#141110]/92 text-[#6F5B4B] dark:text-[#CFC0B0] shadow-sm backdrop-blur transition hover:scale-105 hover:text-[#B46535] dark:hover:text-[#D4895A]"
         >
@@ -357,13 +363,13 @@ function MenuCard({
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A08E7C] dark:text-[#B0A090]">{item.category}</p>
-            <h3 className="mt-1 font-serif text-[1.2rem] font-semibold leading-snug text-[#2B1E16] dark:text-[#F5EEE6]">{item.name}</h3>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A08E7C] dark:text-[#B0A090]">{category}</p>
+            <h3 className="mt-1 font-serif text-[1.2rem] font-semibold leading-snug text-[#2B1E16] dark:text-[#F5EEE6]">{name}</h3>
           </div>
           <p className="mt-1 shrink-0 font-medium text-[#2B1E16] dark:text-[#F5EEE6]">{formatPrice(item.price)}</p>
         </div>
-        <p className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">{item.description}</p>
-        <p className="mt-2 text-[11px] italic text-[#9A8776] dark:text-[#B0A090]">Notes: {item.tastingNotes}</p>
+        <p className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">{description}</p>
+        <p className="mt-2 text-[11px] italic text-[#9A8776] dark:text-[#B0A090]">{t('notes_label')} {khmer ? (item.tastingNotesKm || item.tastingNotes) : item.tastingNotes}</p>
 
         <div className="mt-4 flex items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap gap-1">
@@ -377,8 +383,8 @@ function MenuCard({
             onClick={onQuickAdd}
             disabled={out}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D6C7B5] dark:border-[#4A3C31] bg-white dark:bg-[#1B1613] text-[#2B1E16] dark:text-[#F5EEE6] transition-all hover:border-[#B46535] dark:hover:border-[#D4895A] hover:bg-[#B46535] hover:text-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white dark:disabled:hover:bg-[#1B1613] disabled:hover:text-[#2B1E16] dark:disabled:hover:text-[#F5EEE6] disabled:hover:border-[#D6C7B5] dark:disabled:hover:border-[#4A3C31]"
-            aria-label={out ? `${item.name} is out of stock` : `Quick add ${item.name} to cart`}
-            title={out ? 'Out of stock' : 'Quick add'}
+            aria-label={out ? t('out_of_stock_aria', { name }) : t('quick_add_aria', { name })}
+            title={out ? t('out_of_stock') : t('quick_add_title')}
           >
             <Plus className="h-4 w-4" />
           </button>

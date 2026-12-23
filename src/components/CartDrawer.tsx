@@ -4,8 +4,11 @@ import { useStore } from '../store';
 import { cartCount, cartSubtotal, computeDiscount, describeOptions, formatPrice, TAX_RATE } from '../utils';
 
 import { useLockBodyScroll } from '../hooks';
+import { useTranslation } from 'react-i18next';
 
 export function CartDrawer() {
+  const { t, i18n } = useTranslation();
+  const khmer = i18n.resolvedLanguage?.startsWith('km') || i18n.language.startsWith('km');
   const open = useStore((s) => s.cartOpen);
   const setOpen = useStore((s) => s.setCartOpen);
   const cart = useStore((s) => s.cart);
@@ -93,13 +96,13 @@ export function CartDrawer() {
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#E6DACC] dark:border-[#3A2F26] px-5 py-5 sm:px-6">
           <div>
-            <h2 className="font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">Your Cart</h2>
-            <p className="mt-0.5 text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">{count} {count === 1 ? 'item' : 'items'}</p>
+            <h2 className="font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{t('cart_title')}</h2>
+            <p className="mt-0.5 text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">{t(count === 1 ? 'cart_items_count_one' : 'cart_items_count_other', { count })}</p>
           </div>
           <button
             onClick={() => setOpen(false)}
             className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#2B1E16] dark:text-[#F5EEE6] hover:bg-[#F0E8DC] dark:hover:bg-[#241D18]"
-            aria-label="Close cart"
+            aria-label={t('cart_close_aria')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -110,15 +113,15 @@ export function CartDrawer() {
             <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F0E8DC] dark:bg-[#241D18] text-[#B46535] dark:text-[#D4895A]">
               <ShoppingBag className="h-9 w-9" />
             </div>
-            <h3 className="mt-6 font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">Your cart is empty</h3>
+            <h3 className="mt-6 font-serif text-2xl font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{t('cart_empty_title')}</h3>
             <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#6F5B4B] dark:text-[#CFC0B0]">
-              A good day starts with a good cup. Explore the menu and find your ritual.
+              {t('cart_empty_description')}
             </p>
             <button
               onClick={handleBrowse}
               className="mt-7 rounded-full bg-[#B46535] px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#9A5230] dark:hover:bg-[#C9723F]"
             >
-              Browse Menu
+              {t('cart_browse_menu')}
             </button>
           </div>
         ) : (
@@ -128,12 +131,14 @@ export function CartDrawer() {
               <div className="space-y-5">
                 {cart.map((line) => {
                   const details = describeOptions(line);
+                  const product = products.find((item) => item.id === line.itemId);
+                  const lineName = khmer ? (product?.nameKm || line.name) : line.name;
                   return (
                     <div key={line.lineId} className="flex gap-4 border-b border-[#EBE1D5] dark:border-[#3A2F26] pb-5 last:border-b-0 last:pb-0">
                       <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#EDE3D6] dark:bg-[#2A221D]">
                         <img
                           src={line.image}
-                          alt={line.name}
+                          alt={lineName}
                           className="h-full w-full object-cover"
                           onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                         />
@@ -141,14 +146,14 @@ export function CartDrawer() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h4 className="font-serif text-[1.05rem] font-semibold leading-snug text-[#2B1E16] dark:text-[#F5EEE6]">{line.name}</h4>
+                            <h4 className="font-serif text-[1.05rem] font-semibold leading-snug text-[#2B1E16] dark:text-[#F5EEE6]">{lineName}</h4>
                             <p className="mt-0.5 text-sm text-[#6F5B4B] dark:text-[#CFC0B0]">{formatPrice(line.unitPrice)}</p>
                           </div>
                           <button
                             onClick={() => remove(line.lineId)}
                             className="rounded p-1.5 text-[#9A8C7C] dark:text-[#9A8E80] hover:bg-[#F5ECE2] dark:hover:bg-[#241D18] hover:text-[#B46535] dark:hover:text-[#D4895A]"
-                            aria-label={`Remove ${line.name}`}
-                            title="Remove"
+                            aria-label={t('cart_remove_aria', { name: lineName })}
+                            title={t('cart_remove_title')}
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -161,7 +166,7 @@ export function CartDrawer() {
                             <button
                               onClick={() => updateQty(line.lineId, line.quantity - 1)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#2B1E16] dark:text-[#F5EEE6] hover:bg-[#F5EFE7] dark:hover:bg-[#221C18]"
-                              aria-label={`Decrease ${line.name} quantity`}
+                              aria-label={t('cart_decrease_aria', { name: lineName })}
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
@@ -169,7 +174,7 @@ export function CartDrawer() {
                             <button
                               onClick={() => updateQty(line.lineId, line.quantity + 1)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#2B1E16] dark:text-[#F5EEE6] hover:bg-[#F5EFE7] dark:hover:bg-[#221C18] disabled:opacity-40"
-                              aria-label={`Increase ${line.name} quantity`}
+                              aria-label={t('cart_increase_aria', { name: lineName })}
                               disabled={line.quantity >= 20}
                             >
                               <Plus className="h-3.5 w-3.5" />
@@ -180,7 +185,7 @@ export function CartDrawer() {
                               onClick={() => handleEdit(line.lineId, line.itemId)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-[#6F5B4B] dark:text-[#CFC0B0] underline underline-offset-2 hover:text-[#B46535] dark:hover:text-[#D4895A]"
                             >
-                              <Pencil className="h-3 w-3" /> Edit
+                              <Pencil className="h-3 w-3" /> {t('cart_edit')}
                             </button>
                             <span className="text-sm font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">{formatPrice(line.unitPrice * line.quantity)}</span>
                           </div>
@@ -194,20 +199,20 @@ export function CartDrawer() {
               {/* Upsell */}
               {upsellItems.length > 0 && (
                 <div className="mt-6 rounded-2xl border border-[#E6DACC] dark:border-[#3A2F26] bg-[#F7F2EA] dark:bg-[#1E1916] p-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8A7A6A] dark:text-[#A89888]">Pair it with...</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8A7A6A] dark:text-[#A89888]">{t('cart_pair_with')}</p>
                   <div className="mt-3 space-y-3">
                     {upsellItems.map((p) => (
                       <div key={p.id} className="flex items-center gap-3">
-                        <img src={p.image} alt={p.name} className="h-12 w-12 rounded-lg object-cover bg-[#EDE3D6] dark:bg-[#2A221D]" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                        <img src={p.image} alt={khmer ? (p.nameKm || p.name) : p.name} className="h-12 w-12 rounded-lg object-cover bg-[#EDE3D6] dark:bg-[#2A221D]" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[#2B1E16] dark:text-[#F5EEE6]">{p.name}</p>
+                          <p className="truncate text-sm font-medium text-[#2B1E16] dark:text-[#F5EEE6]">{khmer ? (p.nameKm || p.name) : p.name}</p>
                           <p className="text-xs text-[#6F5B4B] dark:text-[#CFC0B0]">{formatPrice(p.price)}</p>
                         </div>
                         <button
                           onClick={() => addToCart(p, { size: 'Small', temperature: 'Hot', milk: 'Whole', sweetness: '50%', addons: [], specialInstructions: '' }, 1)}
                           className="rounded-full border border-[#D6C7B5] dark:border-[#4A3C31] px-3 py-1.5 text-xs font-medium text-[#2B1E16] dark:text-[#F5EEE6] hover:border-[#B46535] dark:hover:border-[#D4895A] hover:text-[#B46535] dark:hover:text-[#D4895A]"
                         >
-                          Add
+                          {t('cart_add')}
                         </button>
                       </div>
                     ))}
@@ -219,7 +224,7 @@ export function CartDrawer() {
               <div className="mt-6 border-t border-[#E6DACC] dark:border-[#3A2F26] pt-5">
                 <label className="mb-2 flex items-center gap-2 text-sm font-medium text-[#2B1E16] dark:text-[#F5EEE6]">
                   <Tag className="h-4 w-4 text-[#B46535] dark:text-[#D4895A]" />
-                  Promo code
+                  {t('cart_promo_code')}
                 </label>
                 {appliedPromo ? (
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-[#C9D9BF] dark:border-[#3E5236] bg-[#F2F7EE] dark:bg-[#1B2418] px-4 py-3">
@@ -227,8 +232,8 @@ export function CartDrawer() {
                       <p className="text-sm font-semibold text-[#4F6A42] dark:text-[#9DC18A]">{appliedPromo.code} applied</p>
                       <p className="text-xs text-[#6A7F5E] dark:text-[#9DC18A]">{appliedPromo.label}</p>
                     </div>
-                    <button onClick={() => { removePromo(); addToast('Promo code removed', 'info'); }} className="text-xs font-medium text-[#6F5B4B] dark:text-[#CFC0B0] underline underline-offset-2 hover:text-[#B46535] dark:hover:text-[#D4895A]">
-                      Remove
+                    <button onClick={() => { removePromo(); addToast(t('toast_promo_removed'), 'info'); }} className="text-xs font-medium text-[#6F5B4B] dark:text-[#CFC0B0] underline underline-offset-2 hover:text-[#B46535] dark:hover:text-[#D4895A]">
+                      {t('cart_promo_remove')}
                     </button>
                   </div>
                 ) : (
@@ -258,11 +263,11 @@ export function CartDrawer() {
             {/* Footer totals */}
             <div className="border-t border-[#E0D3C3] dark:border-[#3A2F26] bg-[#F7F2EA] dark:bg-[#1E1916] px-5 py-5 sm:px-6">
               <div className="space-y-2 text-sm">
-                <Row label="Subtotal" value={formatPrice(subtotal)} />
-                {discount > 0 && <Row label="Discount" value={`-${formatPrice(discount)}`} accent />}
-                <Row label={`Estimated tax (${Number((taxRate * 100).toFixed(2))}%)`} value={formatPrice(tax)} />
+                <Row label={t('cart_subtotal')} value={formatPrice(subtotal)} />
+                {discount > 0 && <Row label={t('cart_discount')} value={`-${formatPrice(discount)}`} accent />}
+                <Row label={t('cart_estimated_tax', { rate: Number((taxRate * 100).toFixed(2)) })} value={formatPrice(tax)} />
                 <div className="flex items-center justify-between border-t border-[#DDD0BE] dark:border-[#4A3C31] pt-3 text-base font-semibold text-[#2B1E16] dark:text-[#F5EEE6]">
-                  <span>Total</span>
+                  <span>{t('cart_total')}</span>
                   <span className="font-serif text-xl">{formatPrice(total)}</span>
                 </div>
               </div>
@@ -271,7 +276,7 @@ export function CartDrawer() {
                 onClick={handleCheckout}
                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#B46535] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(180,101,53,0.22)] transition hover:-translate-y-0.5 hover:bg-[#9A5230] dark:hover:bg-[#C9723F]"
               >
-                Proceed to Checkout
+                {t('cart_proceed_checkout')}
                 <ArrowRight className="h-4 w-4" />
               </button>
 
@@ -280,18 +285,18 @@ export function CartDrawer() {
                   onClick={handleBrowse}
                   className="text-xs font-medium text-[#6F5B4B] dark:text-[#CFC0B0] underline underline-offset-2 hover:text-[#2B1E16] dark:hover:text-[#F5EEE6]"
                 >
-                  Continue shopping
+                  {t('cart_continue_shopping')}
                 </button>
                 {!confirmClear ? (
                   <button
                     onClick={() => setConfirmClear(true)}
                     className="text-xs font-medium text-[#9A7A6A] dark:text-[#B9AA9A] underline underline-offset-2 hover:text-[#B46535] dark:hover:text-[#D4895A]"
                   >
-                    Clear cart
+                    {t('cart_clear_cart')}
                   </button>
                 ) : (
                   <span className="flex items-center gap-2 text-xs">
-                    <span className="text-[#6F5B4B] dark:text-[#CFC0B0]">Clear all?</span>
+                    <span className="text-[#6F5B4B] dark:text-[#CFC0B0]">{t('cart_clear_all')}</span>
                     <button onClick={() => { clearCart(); setConfirmClear(false); addToast('Cart cleared', 'info'); }} className="font-semibold text-[#B46535] dark:text-[#D4895A] underline underline-offset-2">Yes</button>
                     <button onClick={() => setConfirmClear(false)} className="font-medium text-[#6F5B4B] dark:text-[#CFC0B0] underline underline-offset-2">No</button>
                   </span>

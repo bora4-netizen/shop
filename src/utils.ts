@@ -292,7 +292,7 @@ export function describeOptions(item: CartItem): string[] {
   if (item.isDrink) {
     parts.push(optionLabel('size', item.options.size));
     parts.push(optionLabel('temperature', item.options.temperature));
-    parts.push(`${optionLabel('milk', item.options.milk)} ${tr('option_milk_suffix')}`.trim());
+    parts.push(tr('option_milk_value', { milk: optionLabel('milk', item.options.milk) }));
     if (item.options.sweetness !== '50%') parts.push(tr('option_sweetness_value', { value: sweetnessLabel(item.options.sweetness) }));
     if (item.options.addons.length) parts.push(...item.options.addons.map((addon) => optionLabel('addon', addon)));
   }

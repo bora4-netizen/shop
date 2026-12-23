@@ -323,6 +323,8 @@ export const useStore = create<StoreState>()(
           else await patchCartItem(lineId, { quantity });
         } catch (e) {
           if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; }
+          get().addToast(e instanceof Error ? e.message : 'Could not update your cart.', 'error');
+          return false;
         }
         if (quantity <= 0) {
           set({ cart: get().cart.filter((c) => c.lineId !== lineId) });
@@ -343,7 +345,11 @@ export const useStore = create<StoreState>()(
           return false;
         }
         const item = get().cart.find((c) => c.lineId === lineId);
-        try { await deleteCartItem(lineId); } catch (e) { if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; } }
+        try { await deleteCartItem(lineId); } catch (e) {
+          if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; }
+          get().addToast(e instanceof Error ? e.message : 'Could not remove that item.', 'error');
+          return false;
+        }
         set({ cart: get().cart.filter((c) => c.lineId !== lineId) });
         if (item) get().addToast(`Removed ${item.name} from cart`, 'info');
         return true;
@@ -364,7 +370,11 @@ export const useStore = create<StoreState>()(
         }
         const line = get().cart.find((c) => c.lineId === lineId);
         if (!line) return false;
-        try { await patchCartItem(lineId, { options, quantity }); } catch (e) { if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; } }
+        try { await patchCartItem(lineId, { options, quantity }); } catch (e) {
+          if (e instanceof ApiError && e.status === 401) { redirectToLoginForCart(); return false; }
+          get().addToast(e instanceof Error ? e.message : 'Could not update that item.', 'error');
+          return false;
+        }
         const unitPrice = calcUnitPrice({ price: line.price, isDrink: line.isDrink, customizable: line.customizable } as MenuItem, options);
         const newKey = optionsKey(line.itemId, options);
         const other = get().cart.find((c) => c.lineId !== lineId && optionsKey(c.itemId, c.options) === newKey);
