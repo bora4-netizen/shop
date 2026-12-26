@@ -20,9 +20,14 @@ export function openDatabase(filename = process.env.DB_PATH ?? path.join(process
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
-  migrate(db);
-  seed(db);
-  return db;
+  try {
+    migrate(db);
+    seed(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function migrate(db: Db): void {
@@ -46,12 +51,40 @@ function migrate(db: Db): void {
 function seedAdmin(db: Db, timestamp: string): void {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminEmail || !adminPassword) return;
+  if (!adminEmail && !adminPassword) return;
+  if (!adminEmail || !adminPassword) {
+    throw new Error('Both ADMIN_EMAIL and ADMIN_PASSWORD must be configured together.');
+  }
+  if (adminPassword.length < 8) {
+    throw new Error('ADMIN_PASSWORD must be at least 8 characters long.');
+  }
+
+  const seededAdmin = db.prepare('SELECT id, role FROM users WHERE id = ?').get('usr_admin_1') as
+    { id: string; role: string } | undefined;
+  const accountForEmail = db.prepare('SELECT id, role FROM users WHERE email = ?').get(adminEmail) as
+    { id: string; role: string } | undefined;
+  if (seededAdmin && seededAdmin.role !== 'admin') {
+    throw new Error('The seeded admin account ID is assigned to a non-admin user.');
+  }
+  if (accountForEmail && accountForEmail.role !== 'admin') {
+    throw new Error('ADMIN_EMAIL is already assigned to a non-admin account.');
+  }
+  if (seededAdmin && accountForEmail && seededAdmin.id !== accountForEmail.id) {
+    throw new Error('ADMIN_EMAIL is already assigned to a different admin account.');
+  }
+
+  const passwordHash = hashPassword(adminPassword);
+  const adminId = seededAdmin?.id ?? accountForEmail?.id;
+  if (adminId) {
+    db.prepare('UPDATE users SET email = ?, password_hash = ?, updated_at = ? WHERE id = ?')
+      .run(adminEmail, passwordHash, timestamp, adminId);
+    return;
+  }
 
   db.prepare(`
-    INSERT OR IGNORE INTO users (id, name, email, phone, password_hash, role, theme, created_at, updated_at)
+    INSERT INTO users (id, name, email, phone, password_hash, role, theme, created_at, updated_at)
     VALUES (?, ?, ?, NULL, ?, 'admin', 'light', ?, ?)
-  `).run('usr_admin_1', 'Roast & Ritual Admin', adminEmail, hashPassword(adminPassword), timestamp, timestamp);
+  `).run('usr_admin_1', 'Roast & Ritual Admin', adminEmail, passwordHash, timestamp, timestamp);
 }
 
 function syncSeedTranslations(db: Db): void {
